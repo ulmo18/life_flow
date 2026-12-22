@@ -50,7 +50,7 @@ grep -q 'data-todo-status-record' "$fixture/todo.html"
 if grep -q 'data-todo-record-open' "$fixture/todo.html"; then exit 1; fi
 grep -q 'data-todo-status-symbol' "$fixture/todo.html"
 if grep -q 'todo-tree-disclosure' "$fixture/todo.html"; then exit 1; fi
-test "$(curl -sS -b "$fixture/cookies" -o "$fixture/response.json" -w '%{http_code}' -H 'Accept: application/json' --data-urlencode "daily_plan_item_id=$item" --data-urlencode 'status=completed' http://127.0.0.1:18891/todo/status)" = 419
+test "$(curl -sS -b "$fixture/cookies" -o "$fixture/response.json" -w '%{http_code}' -H 'Accept: application/json' --data-urlencode "daily_plan_item_id=$item" --data-urlencode 'status=completed' http://127.0.0.1:18891/todo/status)" = 403
 test "$(curl -sS -b "$fixture/cookies" -o "$fixture/response.json" -w '%{http_code}' -H 'Accept: application/json' --data-urlencode "_csrf_token=$token" --data-urlencode "daily_plan_item_id=$item" --data-urlencode 'status=completed' http://127.0.0.1:18891/todo/status)" = 200
 php -r '$v=json_decode(file_get_contents($argv[1]), true); if (!is_array($v) || ($v["ok"] ?? null) !== true || ($v["status"] ?? null) !== "completed") exit(1);' "$fixture/response.json"
 test "$(sqlite3 "$fixture/test.sqlite" "SELECT todo_status FROM daily_plan_items WHERE id=$item")" = 'completed'
@@ -61,7 +61,7 @@ post() {
     curl -sS -b "$fixture/cookies" -o "$fixture/response.json" -w '%{http_code}' -H 'Accept: application/json' \
         --data-urlencode "_csrf_token=$token" --data-urlencode "daily_plan_block_id=$block" "$@"
 }
-test "$(curl -sS -b "$fixture/cookies" -o "$fixture/response.json" -w '%{http_code}' -H 'Accept: application/json' --data-urlencode "daily_plan_block_id=$block" --data-urlencode 'manual_status=in_progress' http://127.0.0.1:18891/calendar/plan-block/status)" = 419
+test "$(curl -sS -b "$fixture/cookies" -o "$fixture/response.json" -w '%{http_code}' -H 'Accept: application/json' --data-urlencode "daily_plan_block_id=$block" --data-urlencode 'manual_status=in_progress' http://127.0.0.1:18891/calendar/plan-block/status)" = 403
 test "$(post --data-urlencode 'manual_status=in_progress' http://127.0.0.1:18891/calendar/plan-block/status)" = 422
 test "$(post --data-urlencode 'importance=A' http://127.0.0.1:18891/calendar/plan-block/details)" = 422
 test "$(sqlite3 "$fixture/test.sqlite" "SELECT importance_snapshot || ':' || manual_status FROM daily_plan_blocks WHERE id=$block")" = 'B:pending'

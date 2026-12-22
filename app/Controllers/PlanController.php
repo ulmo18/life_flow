@@ -229,7 +229,7 @@ final class PlanController
         $wantsJson = stripos((string) ($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false;
         if (!Csrf::verify($_POST['_csrf_token'] ?? null)) {
             if ($wantsJson) {
-                http_response_code(419);
+                http_response_code(403);
                 header('Content-Type: application/json; charset=utf-8');
                 echo json_encode(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해주세요.'], JSON_UNESCAPED_UNICODE);
                 return;
@@ -273,7 +273,7 @@ final class PlanController
     {
         $wantsJson = stripos((string) ($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false;
         if (!Csrf::verify($_POST['_csrf_token'] ?? null)) {
-            if ($wantsJson) { http_response_code(419); header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해주세요.'], JSON_UNESCAPED_UNICODE); return; }
+            if ($wantsJson) { http_response_code(403); header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해주세요.'], JSON_UNESCAPED_UNICODE); return; }
             $this->redirectWithErrors('/todo?tab=recurring', ['general' => '요청이 만료되었습니다. 다시 시도해주세요.']);
         }
         $id = filter_var($_POST['block_template_id'] ?? null, FILTER_VALIDATE_INT);
@@ -291,7 +291,7 @@ final class PlanController
         $wantsJson = stripos((string) ($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false;
         if (!Csrf::verify($_POST['_csrf_token'] ?? null)) {
             if ($wantsJson) {
-                http_response_code(419);
+                http_response_code(403);
                 header('Content-Type: application/json; charset=utf-8');
                 echo json_encode(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해주세요.'], JSON_UNESCAPED_UNICODE);
                 return;

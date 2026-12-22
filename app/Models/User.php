@@ -27,7 +27,7 @@ final class User
 
     public function findById(int $userId): ?array
     {
-        $sql = 'SELECT id, email, password_hash, nickname, role, is_active FROM `user` WHERE id = :id LIMIT 1';
+        $sql = 'SELECT id, email, password_hash, nickname, role, is_active, session_version FROM `user` WHERE id = :id LIMIT 1';
         $stmt = $this->db->prepare($sql);
         $stmt->execute(['id' => $userId]);
         $user = $stmt->fetch();
@@ -37,7 +37,7 @@ final class User
 
     public function findByEmail(string $email): ?array
     {
-        $sql = 'SELECT id, email, password_hash, nickname, role, is_active FROM `user` WHERE email = :email LIMIT 1';
+        $sql = 'SELECT id, email, password_hash, nickname, role, is_active, session_version FROM `user` WHERE email = :email LIMIT 1';
         $stmt = $this->db->prepare($sql);
         $stmt->execute(['email' => $email]);
         $user = $stmt->fetch();
@@ -47,10 +47,31 @@ final class User
 
     public function deactivateById(int $userId): bool
     {
-        $sql = 'UPDATE `user` SET is_active = 0, updated_at = CURRENT_TIMESTAMP WHERE id = :id LIMIT 1';
-        $stmt = $this->db->prepare($sql);
+        try {
+            $this->db->beginTransaction();
+            $stmt = $this->db->prepare('UPDATE `user` SET is_active = 0, session_version = session_version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = :id AND is_active = 1');
+            $stmt->execute(['id' => $userId]);
+            if ($stmt->rowCount() !== 1) {
+                $this->db->rollBack();
+                return false;
+            }
+            $tokens = $this->db->prepare('DELETE FROM remember_tokens WHERE user_id = :id');
+            $tokens->execute(['id' => $userId]);
+            $this->db->commit();
+            return true;
+        } catch (\Throwable $exception) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            error_log('[auth] account deactivation failed');
+            return false;
+        }
+    }
 
-        return $stmt->execute(['id' => $userId]);
+    public function sessionState(int $userId): ?array
+    {
+        $stmt = $this->db->prepare('SELECT is_active, session_version FROM `user` WHERE id = :id LIMIT 1');
+        $stmt->execute(['id' => $userId]);
+        $row = $stmt->fetch();
+        return $row === false ? null : $row;
     }
 
     public function create(string $email, string $passwordHash, string $nickname, bool $privacyAgreed): bool

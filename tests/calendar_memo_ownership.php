@@ -1,0 +1,52 @@
+<?php
+declare(strict_types=1);
+
+$root = dirname(__DIR__);
+spl_autoload_register(static function (string $class) use ($root): void {
+    if (str_starts_with($class, 'App\\')) require $root . '/app/' . str_replace('\\', '/', substr($class, 4)) . '.php';
+});
+require $root . '/app/Core/helpers.php';
+putenv('DB_CONNECTION=sqlite');
+$db = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+$db->exec((string) file_get_contents($root . '/sql/schema.sqlite.sql'));
+(new ReflectionProperty(App\Core\Database::class, 'connection'))->setValue(null, $db);
+function verifyOwner(bool $condition, string $message): void { if (!$condition) throw new RuntimeException($message); }
+$users = new App\Models\User();
+foreach (['owner', 'other'] as $name) $users->create($name . '@example.invalid', password_hash('fixture', PASSWORD_DEFAULT), $name, true);
+$owner = (int) $users->findByEmail('owner@example.invalid')['id'];
+$other = (int) $users->findByEmail('other@example.invalid')['id'];
+$calendar = new App\Models\CalendarRepository();
+$memos = new App\Models\MemoRepository();
+$date = '2026-11-16';
+$item = $calendar->createDailyPlanItem($owner, $date, 'Private task', 'B', null, 48, 54, null);
+verifyOwner($item !== null, 'Owner task creation');
+$blocks = $calendar->getDailyPlanBlocks($owner, $item);
+$block = (int) $blocks[0]['id'];
+$event = $calendar->createActualEvent($owner, $date, 'Private event', 'timed', 60, 66, null, null, 'Private event memo');
+verifyOwner($event !== null, 'Owner event creation');
+$day = $calendar->findDay($owner, $date);
+verifyOwner(count($calendar->getActualEvents($owner, (int) $day['id'])) === 1, 'Owner can read event');
+verifyOwner($calendar->getActualEvents($other, (int) $day['id']) === [], 'Other cannot read event');
+verifyOwner(!$calendar->updateActualEvent($other, $event, $date, 'Changed', 'timed', 60, 66, null, null, 'Changed'), 'Other cannot edit event');
+verifyOwner(!$calendar->updateActualEventTimeRange($other, $event, $date, 72, 78), 'Other cannot resize event');
+verifyOwner(!$calendar->updateActualEventTag($other, $event, null), 'Other cannot change event tag');
+verifyOwner(!$calendar->softDeleteEvent($other, $event), 'Other cannot delete event');
+verifyOwner($calendar->convertActualEventToPlan($other, $event) === null, 'Other cannot copy event to plan');
+verifyOwner($calendar->createActualFromDailyPlanBlock($other, $date, $block, 72, 78) === null, 'Other cannot copy plan block');
+verifyOwner($calendar->createActualEvent($other, $date, 'Foreign task', 'timed', 72, 78, $item, null, '') === null, 'Other cannot link task');
+verifyOwner($calendar->createActualEvent($other, $date, 'Foreign block', 'timed', 72, 78, $item, null, '', $block) === null, 'Other cannot link block');
+$eventAfter = $calendar->getActualEvents($owner, (int) $day['id'])[0];
+verifyOwner($eventAfter['title'] === 'Private event' && $eventAfter['memo'] === 'Private event memo' && (int) $eventAfter['start_index'] === 60, 'Owner event remains unchanged');
+verifyOwner($calendar->updateActualEvent($owner, $event, $date, 'Owner edit', 'timed', 60, 66, null, null, 'Owner memo'), 'Owner can edit event');
+verifyOwner($calendar->updateActualEventTimeRange($owner, $event, $date, 66, 72), 'Owner can resize event');
+$memo = $memos->create($owner, 'Private memo');
+verifyOwner($memo !== null && count($memos->listActive($owner, 'short')) === 1, 'Owner can create and read memo');
+verifyOwner($memos->listActive($other, 'short') === [], 'Other cannot read memo');
+verifyOwner(!$memos->update($other, $memo, 'Changed'), 'Other cannot edit memo');
+verifyOwner(!$memos->softDelete($other, $memo), 'Other cannot delete memo');
+verifyOwner($memos->softDelete($owner, $memo), 'Owner can trash memo');
+verifyOwner(!$memos->restore($other, $memo), 'Other cannot restore memo');
+verifyOwner($memos->emptyTrash($other) === 0 && count($memos->listTrash($owner)) === 1, 'Other cannot purge memo');
+verifyOwner($memos->restore($owner, $memo), 'Owner can restore memo');
+verifyOwner($memos->listActive($owner, 'short')[0]['content'] === 'Private memo', 'Owner memo remains unchanged');
+echo "PASS calendar and memo ownership isolation\n";

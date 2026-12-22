@@ -52,7 +52,7 @@ final class GoalController
     {
         if (!Csrf::verify($_POST['_csrf_token'] ?? null)) {
             if ($this->wantsJson()) {
-                $this->json(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해주세요.'], 419);
+                $this->json(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해주세요.'], 403);
             }
             $this->redirectWithErrors('/goal', ['general' => '요청이 만료되었습니다. 다시 시도해주세요.']);
         }

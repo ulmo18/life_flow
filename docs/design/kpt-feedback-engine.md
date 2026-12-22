@@ -57,7 +57,7 @@
 | 영역 | 확인된 현행과 근거 | 피드백에서의 한계 |
 |---|---|---|
 | 기술·운영 | PHP MVC, Vanilla JS, MariaDB/MySQL과 SQLite fallback. 로컬 `docker-compose.yml`은 Apache app과 MariaDB 10.11, bind mount와 DB volume을 정의한다. `app/Core/Database.php`, `public/index.php` 참조. | 확인한 compose에는 분석 전용 큐·worker·스케줄러가 없다. 별도 운영 환경의 구성과 데이터 규모는 **미확인**. |
-| 인증·격리 | `/retrospect`, `/calendar`, `/todo`, `/routine` 라우트는 auth 미들웨어를 사용하며 리포지터리 쿼리는 주로 `user_id`로 필터한다. POST는 CSRF, 출력은 `e()`를 사용한다. `public/index.php`, `app/Controllers/RetrospectController.php`, `app/Models/RetrospectRepository.php`. | 스냅샷 자식 조회의 일부는 `report_id`만 받는다. 소유한 상위 리포트를 먼저 확인해야 한다. 전체 엔드포인트의 권한 감사는 **미확인**. |
+| 인증·격리 | `/retrospect`, `/calendar`, `/todo`, `/routine` 라우트는 auth 미들웨어를 사용하며 리포지터리 쿼리는 주로 `user_id`로 필터한다. POST는 CSRF, 출력은 `e()`를 사용한다. `public/index.php`, `app/Controllers/RetrospectController.php`, `app/Models/RetrospectRepository.php`. | 스냅샷 자식 조회는 회고 ID와 사용자 ID를 함께 검사한다. 전체 엔드포인트의 권한 감사는 **미확인**. |
 | 할 일 | `app/Services/TodoService.php::getDateData/complete`는 날짜별 `daily_plan_items`를 읽고 연결된 실제 일정이 있으면 완료로 표시한다. 미시간 항목은 실제 시간 선택 후 완료한다. | 연기·취소·외부 처리 상태/사건은 확인되지 않는다. 링크 존재는 기록 관계이지 행위의 의미나 완수 증명이 아니다. |
 | 중요도 | `app/Views/pages/todo/index.php`는 A 중요·긴급, B 중요·비긴급, C 긴급·비중요, D 일반. 블록별 `importance_snapshot`이 있다. | 실제와 명확히 연결된 블록의 중요도만 해당 실제 시간에 귀속 가능. 기본 D가 사용자의 명시적 선택인지는 식별 불가. |
 | 계획·실제 | `daily_plans → daily_plan_items → daily_plan_blocks`, `calendar_events.daily_plan_block_id` 및 `daily_plan_item_id`; `app/Models/CalendarRepository.php`, `app/Services/CalendarService.php::copyDailyPlanBlockToActual`. 블록 하나에 실제 여러 개 가능. | 한 실제 행에는 블록 FK 하나만 있다. `daily_plan_item_id`만 있는 레거시 연결은 같은 항목의 여러 블록 중 어느 것인지 특정 불가. 계획 삭제 시 실제는 보존하되 링크가 지워질 수 있다. |

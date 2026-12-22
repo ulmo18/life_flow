@@ -444,7 +444,7 @@ final class GoalRepository
 
             return (int) $this->db->lastInsertId();
         } catch (Throwable $exception) {
-            error_log('[goal] create failed: ' . $exception->getMessage());
+            error_log('[goal] create failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return null;
         }
     }
@@ -548,7 +548,7 @@ final class GoalRepository
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
             }
-            error_log('[goal] focus update failed: ' . $exception->getMessage());
+            error_log('[goal] focus update failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return 'invalid';
         }
     }
@@ -622,7 +622,7 @@ final class GoalRepository
                 $this->db->rollBack();
             }
 
-            error_log('[goal] delete failed: ' . $exception->getMessage());
+            error_log('[goal] delete failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return false;
         }
     }
@@ -682,7 +682,7 @@ final class GoalRepository
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
             }
-            error_log('[goal] move failed: ' . $exception->getMessage());
+            error_log('[goal] move failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return false;
         }
     }

@@ -1,8 +1,13 @@
 DirectoryIndex index.php
 
+<FilesMatch "(?i)(^\.env(?:\.|$)|\.(?:bak|backup|old|orig|save|sql|sqlite3?|dump|log|swp)(?:\..*)?$|~$)">
+    Require all denied
+</FilesMatch>
+
 RewriteEngine On
 RewriteBase /
 
+RewriteRule (^|/)\.(git|svn|hg)(/|$) - [F,NC,L]
 RewriteRule ^index\.php$ - [L]
 
 RewriteCond %{REQUEST_FILENAME} !-f

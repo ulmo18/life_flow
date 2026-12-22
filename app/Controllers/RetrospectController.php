@@ -146,7 +146,7 @@ final class RetrospectController
     {
         if (!Csrf::verify($_POST['_csrf_token'] ?? null)) {
             if ($this->isJsonRequest()) {
-                $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해주세요.'], 419);
+                $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해주세요.'], 403);
             }
             $this->redirectWithErrors($this->retrospectPath($_POST['date'] ?? null), ['general' => '요청이 만료되었습니다. 다시 시도해주세요.']);
         }

@@ -562,7 +562,7 @@ final class CalendarRepository
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
             }
-            error_log('[calendar] create daily plan block failed: ' . $exception->getMessage());
+            error_log('[calendar] create daily plan block failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return null;
         }
     }
@@ -613,7 +613,7 @@ final class CalendarRepository
             return ['itemId' => $itemId, 'blockId' => $blockId, 'item' => $savedItem];
         } catch (Throwable $exception) {
             if ($this->db->inTransaction()) $this->db->rollBack();
-            error_log('[calendar] template placement failed: ' . $exception->getMessage());
+            error_log('[calendar] template placement failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return null;
         }
     }
@@ -654,7 +654,7 @@ final class CalendarRepository
             return true;
         } catch (Throwable $exception) {
             if ($this->db->inTransaction()) $this->db->rollBack();
-            error_log('[calendar] update daily plan block failed: ' . $exception->getMessage());
+            error_log('[calendar] update daily plan block failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return false;
         }
     }
@@ -683,7 +683,7 @@ final class CalendarRepository
             return true;
         } catch (Throwable $exception) {
             if ($this->db->inTransaction()) $this->db->rollBack();
-            error_log('[calendar] delete daily plan block failed: ' . $exception->getMessage());
+            error_log('[calendar] delete daily plan block failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return false;
         }
     }
@@ -718,7 +718,7 @@ final class CalendarRepository
             return true;
         } catch (Throwable $exception) {
             if ($this->db->inTransaction()) $this->db->rollBack();
-            error_log('[calendar] update daily plan block details failed: ' . $exception->getMessage());
+            error_log('[calendar] update daily plan block details failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return false;
         }
     }
@@ -741,7 +741,7 @@ final class CalendarRepository
             return true;
         } catch (Throwable $exception) {
             if ($this->db->inTransaction()) $this->db->rollBack();
-            error_log('[calendar] update plan block status failed: ' . $exception->getMessage());
+            error_log('[calendar] update plan block status failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return false;
         }
     }
@@ -764,7 +764,7 @@ final class CalendarRepository
             return true;
         } catch (Throwable $exception) {
             if ($this->db->inTransaction()) $this->db->rollBack();
-            error_log('[calendar] detach plan block actuals failed: ' . $exception->getMessage());
+            error_log('[calendar] detach plan block actuals failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return false;
         }
     }
@@ -951,7 +951,7 @@ final class CalendarRepository
                 $this->db->rollBack();
             }
 
-            error_log('[calendar] set day plan failed: ' . $exception->getMessage());
+            error_log('[calendar] set day plan failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return false;
         }
     }
@@ -1067,7 +1067,7 @@ final class CalendarRepository
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
             }
-            error_log('[calendar] create daily plan item failed: ' . $exception->getMessage());
+            error_log('[calendar] create daily plan item failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return null;
         }
     }
@@ -1180,7 +1180,7 @@ final class CalendarRepository
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
             }
-            error_log('[calendar] update daily plan item failed: ' . $exception->getMessage());
+            error_log('[calendar] update daily plan item failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return false;
         }
     }
@@ -1220,7 +1220,7 @@ final class CalendarRepository
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
             }
-            error_log('[calendar] update daily plan item details failed: ' . $exception->getMessage());
+            error_log('[calendar] update daily plan item details failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return false;
         }
     }
@@ -1253,7 +1253,7 @@ final class CalendarRepository
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
             }
-            error_log('[calendar] delete daily plan item failed: ' . $exception->getMessage());
+            error_log('[calendar] delete daily plan item failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return false;
         }
     }
@@ -1347,7 +1347,7 @@ final class CalendarRepository
                 $this->db->rollBack();
             }
 
-            error_log('[calendar] create event failed: ' . $exception->getMessage());
+            error_log('[calendar] create event failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return null;
         }
     }
@@ -1464,7 +1464,7 @@ final class CalendarRepository
                 $this->db->rollBack();
             }
 
-            error_log('[calendar] update event failed: ' . $exception->getMessage());
+            error_log('[calendar] update event failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return false;
         }
     }
@@ -1489,7 +1489,7 @@ final class CalendarRepository
 
             return $stmt->rowCount() === 1;
         } catch (Throwable $exception) {
-            error_log('[calendar] update event tag failed: ' . $exception->getMessage());
+            error_log('[calendar] update event tag failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return false;
         }
     }
@@ -1558,7 +1558,7 @@ final class CalendarRepository
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
             }
-            error_log('[calendar] copy plan block to actual failed: ' . $exception->getMessage());
+            error_log('[calendar] copy plan block to actual failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return null;
         }
     }
@@ -1613,7 +1613,7 @@ final class CalendarRepository
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
             }
-            error_log('[calendar] resize actual event failed: ' . $exception->getMessage());
+            error_log('[calendar] resize actual event failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return false;
         }
     }
@@ -1698,7 +1698,7 @@ final class CalendarRepository
                 $this->db->rollBack();
             }
 
-            error_log('[calendar] schedule untimed event failed: ' . $exception->getMessage());
+            error_log('[calendar] schedule untimed event failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return null;
         }
     }
@@ -1802,7 +1802,7 @@ final class CalendarRepository
             return ['date' => (string) $date, 'itemId' => $itemId, 'blockId' => $blockId, 'reused' => $reused];
         } catch (Throwable $exception) {
             if ($this->db->inTransaction()) $this->db->rollBack();
-            error_log('[calendar] actual-to-plan conversion failed: ' . $exception->getMessage());
+            error_log('[calendar] actual-to-plan conversion failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return null;
         }
     }
@@ -1831,7 +1831,7 @@ final class CalendarRepository
             return true;
         } catch (Throwable $exception) {
             if ($this->db->inTransaction()) $this->db->rollBack();
-            error_log('[calendar] delete event failed: ' . $exception->getMessage());
+            error_log('[calendar] delete event failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return false;
         }
     }

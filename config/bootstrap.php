@@ -9,6 +9,11 @@ if (!is_dir($logDirectory)) {
 }
 
 ini_set('error_log', $logDirectory . '/php-error.log');
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
+ini_set('session.use_strict_mode', '1');
+ini_set('session.use_only_cookies', '1');
+ini_set('session.use_trans_sid', '0');
 
 // 화면에 출력되지 않는 Fatal Error도 기록
 register_shutdown_function(static function () use ($logDirectory): void {
@@ -16,9 +21,9 @@ register_shutdown_function(static function () use ($logDirectory): void {
 
     if ($error !== null) {
         $message = sprintf(
-            "[%s] %s in %s:%d\n",
+            "[%s] Fatal error type %d in %s:%d\n",
             date('Y-m-d H:i:s'),
-            $error['message'],
+            $error['type'],
             $error['file'],
             $error['line']
         );
@@ -86,3 +91,15 @@ foreach ($lines as $line) {
         @putenv($key . '=' . $value);
     }
 }
+
+require_once $rootPath . '/app/Core/RequestSecurity.php';
+require_once $rootPath . '/app/Core/SecurityLog.php';
+set_exception_handler(static function (Throwable $exception): void {
+    error_log('[application] uncaught exception' . \App\Core\SecurityLog::exceptionDetails($exception));
+    if (!headers_sent()) {
+        http_response_code(500);
+        header('Content-Type: text/plain; charset=UTF-8');
+    }
+    echo '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+});
+\App\Core\RequestSecurity::initialize();

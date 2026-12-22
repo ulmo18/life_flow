@@ -3,12 +3,15 @@
 declare(strict_types=1);
 
 use App\Controllers\AuthController;
+use App\Core\RequestSecurity;
+
+require_once __DIR__ . '/../../../config/bootstrap.php';
 
 session_set_cookie_params([
     'lifetime' => 0,
     'path' => '/',
     'domain' => '',
-    'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+    'secure' => RequestSecurity::secureRequest(),
     'httponly' => true,
     'samesite' => 'Lax',
 ]);

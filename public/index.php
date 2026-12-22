@@ -17,11 +17,13 @@ use App\Controllers\RoutineController;
 use App\Controllers\SearchController;
 use App\Controllers\TodoController;
 use App\Core\Router;
+use App\Core\RequestSecurity;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\GuestMiddleware;
 use App\Models\UserPreferenceRepository;
 use App\Core\I18n;
 use App\Services\RememberMeService;
+use App\Services\AuthSessionService;
 
 require_once dirname(__DIR__) . '/config/bootstrap.php';
 
@@ -29,7 +31,7 @@ session_set_cookie_params([
     'lifetime' => 0,
     'path' => '/',
     'domain' => '',
-    'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+    'secure' => RequestSecurity::secureRequest(),
     'httponly' => true,
     'samesite' => 'Lax',
 ]);
@@ -52,6 +54,7 @@ require __DIR__ . '/../app/Core/helpers.php';
 
 $rememberMeService = new RememberMeService();
 $rememberMeService->autoLoginFromCookie();
+(new AuthSessionService())->validate();
 
 if (isset($_SESSION['user_id'])
     && (!isset($_SESSION['locale_preference']) || !isset($_SESSION['timezone_preference']))) {

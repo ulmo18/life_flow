@@ -327,7 +327,7 @@ $tests['routine 60-day feedback uses a frozen published snapshot'] = static func
     assertSameValue('routine_period_comparison', $report['feedback']['rule'] ?? null, 'Republishing should recalculate the 59-day snapshot and use the two-week comparison.');
     assertSameValue('‘걷기’ 루틴의 완료 기록이 3일에서 4일로 바뀌었어요.', $report['feedback']['message'] ?? null, 'The two complete seven-day windows should be counted separately.');
     $reportId = (int) (new RetrospectRepository())->findReport($userId, $date)['id'];
-    $snapshot = (new RetrospectRepository())->listRoutineItems($reportId)[0];
+    $snapshot = (new RetrospectRepository())->listRoutineItems($reportId, $userId)[0];
     $data = json_decode((string) $snapshot['completed_dates_snapshot'], true, 512, JSON_THROW_ON_ERROR);
     assertSameValue(2, $data['version'] ?? null, 'New published routine evidence must identify its snapshot version.');
     $legacyJson = json_encode($data['dates'], JSON_THROW_ON_ERROR);
@@ -851,7 +851,7 @@ $tests['Retrospect saves KPT and preserves a published snapshot'] = static funct
     $report = $reportRepository->findReport($userId, $date);
     assertSameValue('submitted', (string) $report['status'], 'Published report status must persist.');
     assertSameValue('Keep text', (string) $report['today_review'], 'Keep text must persist in the report.');
-    $snapshotActuals = $reportRepository->listActualItems((int) $report['id'], 'time');
+    $snapshotActuals = $reportRepository->listActualItems((int) $report['id'], $userId, 'time');
     assertSameValue('Snapshot plan', (string) $snapshotActuals[0]['title_snapshot'], 'Published snapshot must include the original Actual title.');
 
     assertTrueValue($repository->updateActualEvent($userId, (int) $eventId, $date, 'Changed after publish', 'timed', 102, 108, (int) $itemId, null, 'changed'), 'Source Actual mutation should succeed after publishing.');
@@ -861,7 +861,7 @@ $tests['Retrospect saves KPT and preserves a published snapshot'] = static funct
     assertSameValue($texts, $editing['texts'], 'Editing mode must preserve the published KPT text.');
     $feedback = $service->getPublishedReportData($userId, $date)['feedback'];
     assertSameValue('Snapshot plan', $feedback['evidence'][0]['title'], 'Feedback evidence must use the published snapshot after live edits.');
-    $preservedSnapshot = $reportRepository->listActualItems((int) $report['id'], 'time');
+    $preservedSnapshot = $reportRepository->listActualItems((int) $report['id'], $userId, 'time');
     assertSameValue('Snapshot plan', (string) $preservedSnapshot[0]['title_snapshot'], 'Published snapshot must not change with source data.');
     assertTrueValue($repository->softDeleteEvent($userId, (int) $eventId), 'Source Actual can be deleted after publication.');
     assertSameValue('Snapshot plan', $service->getPublishedReportData($userId, $date)['feedback']['evidence'][0]['title'], 'Published feedback survives deletion until republish.');

@@ -303,7 +303,7 @@ final class RoutineRepository
 
             return (int) $this->db->lastInsertId();
         } catch (Throwable $exception) {
-            error_log('[routine] create failed: ' . $exception->getMessage());
+            error_log('[routine] create failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return null;
         }
     }

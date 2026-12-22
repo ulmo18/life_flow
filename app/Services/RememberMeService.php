@@ -8,6 +8,7 @@ use App\Models\RememberToken;
 use App\Models\User;
 use App\Models\UserPreferenceRepository;
 use App\Core\I18n;
+use App\Core\RequestSecurity;
 use DateInterval;
 use DateTimeImmutable;
 
@@ -32,14 +33,19 @@ final class RememberMeService
         $tokenHash = hash('sha256', $validator);
         $expiresAt = (new DateTimeImmutable('now'))->add(new DateInterval('P' . self::EXPIRY_DAYS . 'D'));
 
-        $this->rememberTokenModel->create(
+        $created = $this->rememberTokenModel->create(
             $userId,
             $selector,
             $tokenHash,
-            $expiresAt->format('Y-m-d H:i:s')
+            $expiresAt->format('Y-m-d H:i:s'),
+            (int) ($_SESSION['session_version'] ?? -1)
         );
 
-        $this->setCookie($selector . ':' . $validator, $expiresAt->getTimestamp());
+        if ($created) {
+            $this->setCookie($selector . ':' . $validator, $expiresAt->getTimestamp());
+        } else {
+            $this->expireCookie();
+        }
     }
 
     public function clearTokenFromCookie(): void
@@ -50,9 +56,9 @@ final class RememberMeService
             return;
         }
 
-        [$selector] = explode(':', $cookieValue, 2);
-        if ($selector !== '') {
-            $this->rememberTokenModel->deleteBySelector($selector);
+        [$selector, $validator] = explode(':', $cookieValue, 2);
+        if ($selector !== '' && $validator !== '') {
+            $this->rememberTokenModel->deleteIfMatches($selector, hash('sha256', $validator));
         }
 
         $this->expireCookie();
@@ -77,28 +83,38 @@ final class RememberMeService
 
         $tokenRow = $this->rememberTokenModel->findBySelector($selector);
         if ($tokenRow === null) {
-            $this->expireCookie();
+            // A concurrent request may already have rotated this cookie.
             return false;
         }
 
-        $isExpired = strtotime((string) $tokenRow['expires_at']) < time();
-        $isValid = hash_equals((string) $tokenRow['token_hash'], hash('sha256', $validator));
+        $tokenHash = hash('sha256', $validator);
+        $isExpired = strtotime((string) $tokenRow['expires_at']) <= time();
+        $isValid = hash_equals((string) $tokenRow['token_hash'], $tokenHash);
 
         if ($isExpired || !$isValid) {
-            $this->rememberTokenModel->deleteBySelector($selector);
+            if ($isValid) $this->rememberTokenModel->deleteIfMatches($selector, $tokenHash);
             $this->expireCookie();
             return false;
         }
 
         $user = $this->userModel->findById((int) $tokenRow['user_id']);
         if ($user === null || (int) $user['is_active'] !== 1) {
-            $this->rememberTokenModel->deleteBySelector($selector);
+            $this->rememberTokenModel->deleteIfMatches($selector, $tokenHash);
             $this->expireCookie();
+            return false;
+        }
+
+        $newSelector = bin2hex(random_bytes(9));
+        $newValidator = bin2hex(random_bytes(32));
+        $now = new DateTimeImmutable('now');
+        $expiresAt = $now->add(new DateInterval('P' . self::EXPIRY_DAYS . 'D'));
+        if (!$this->rememberTokenModel->consumeAndReplace((int) $user['id'], (int) $user['session_version'], $selector, $tokenHash, $now->format('Y-m-d H:i:s'), $newSelector, hash('sha256', $newValidator), $expiresAt->format('Y-m-d H:i:s'))) {
             return false;
         }
 
         session_regenerate_id(true);
         $_SESSION['user_id'] = (int) $user['id'];
+        $_SESSION['session_version'] = (int) $user['session_version'];
         $_SESSION['user_nickname'] = (string) ($user['nickname'] ?? '');
         $_SESSION['user_email'] = (string) ($user['email'] ?? '');
         $preferences = (new UserPreferenceRepository())->get((int) $user['id']);
@@ -109,9 +125,7 @@ final class RememberMeService
             ? $timezone
             : 'Asia/Seoul';
 
-        // Rotate token after successful auto-login to reduce replay window.
-        $this->rememberTokenModel->deleteBySelector($selector);
-        $this->issueToken((int) $user['id']);
+        $this->setCookie($newSelector . ':' . $newValidator, $expiresAt->getTimestamp());
 
         return true;
     }
@@ -121,7 +135,7 @@ final class RememberMeService
         setcookie(self::COOKIE_NAME, $value, [
             'expires' => $expiresAt,
             'path' => '/',
-            'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+            'secure' => RequestSecurity::secureRequest(),
             'httponly' => true,
             'samesite' => 'Lax',
         ]);
@@ -132,7 +146,7 @@ final class RememberMeService
         setcookie(self::COOKIE_NAME, '', [
             'expires' => time() - 3600,
             'path' => '/',
-            'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+            'secure' => RequestSecurity::secureRequest(),
             'httponly' => true,
             'samesite' => 'Lax',
         ]);

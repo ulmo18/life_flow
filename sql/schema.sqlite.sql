@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS user (
   nickname TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'user',
   is_active INTEGER NOT NULL DEFAULT 1,
+  session_version INTEGER NOT NULL DEFAULT 0,
   last_login_at TEXT NULL,
   terms_agreed_at TEXT NULL,
   privacy_agreed_at TEXT NULL,
@@ -17,6 +18,13 @@ CREATE TABLE IF NOT EXISTS user (
 
 CREATE INDEX IF NOT EXISTS idx_user_role ON user(role);
 CREATE INDEX IF NOT EXISTS idx_user_is_active ON user(is_active);
+
+CREATE TABLE IF NOT EXISTS login_rate_limits (
+  bucket_key TEXT NOT NULL PRIMARY KEY,
+  attempt_count INTEGER NOT NULL,
+  window_started INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_login_rate_limits_started ON login_rate_limits(window_started);
 
 CREATE TABLE IF NOT EXISTS user_device (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

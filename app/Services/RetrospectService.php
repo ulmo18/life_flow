@@ -34,7 +34,7 @@ final class RetrospectService
         $isEmptyHistory = !$canEdit && !$isSubmitted;
 
         if ($useSnapshots) {
-            $snapshot = $this->buildSnapshotFromReport($report, $sort);
+            $snapshot = $this->buildSnapshotFromReport($userId, $report, $sort);
         } elseif ($isEmptyHistory) {
             $snapshot = $this->emptySnapshot();
         } else {
@@ -42,7 +42,7 @@ final class RetrospectService
         }
 
         $standaloneMemoItems = $useSnapshots
-            ? $this->formatSnapshotMemoItems($this->retrospectRepository->listMemoItems((int) $report['id']))
+            ? $this->formatSnapshotMemoItems($this->retrospectRepository->listMemoItems((int) $report['id'], $userId))
             : $this->formatMemoItems($this->memoRepository->listForDate($userId, $date));
         $memoItems = $this->combineMemoItems($standaloneMemoItems, $snapshot['actualItems']);
         $routineItems = $this->withRoutineDetails($userId, $snapshot['routineItems'], $date);
@@ -218,9 +218,9 @@ final class RetrospectService
     {
         $date = (string) $report['report_date'];
 
-        $snapshot = $this->buildSnapshotFromReport($report, 'time');
+        $snapshot = $this->buildSnapshotFromReport($userId, $report, 'time');
         $standaloneMemos = $this->formatSnapshotMemoItems(
-            $this->retrospectRepository->listMemoItems((int) $report['id'])
+            $this->retrospectRepository->listMemoItems((int) $report['id'], $userId)
         );
         $memoItems = $this->combineMemoItems($standaloneMemos, $snapshot['actualItems']);
         $routineItems = $snapshot['routineItems'];
@@ -286,7 +286,7 @@ final class RetrospectService
             'feedbackPrompt' => $feedbackPrompt,
             'feedbackIsSchedule' => $feedbackIsSchedule,
             'goalReviews' => $goalReviews,
-            'milestones' => $this->retrospectRepository->listMilestoneItems((int) $report['id']),
+            'milestones' => $this->retrospectRepository->listMilestoneItems((int) $report['id'], $userId),
             'adjacent' => $this->retrospectRepository->findAdjacentPublishedDates($userId, $date),
         ];
     }
@@ -624,7 +624,7 @@ final class RetrospectService
     }
 
     /** @param array<string, mixed> $report */
-    private function buildSnapshotFromReport(array $report, string $sort): array
+    private function buildSnapshotFromReport(int $userId, array $report, string $sort): array
     {
         $reportId = (int) $report['id'];
         $summary = [
@@ -643,8 +643,8 @@ final class RetrospectService
             'unplannedActualMinutes' => 0,
         ];
 
-        $plans = $this->formatSnapshotPlanItems($this->retrospectRepository->listPlanItems($reportId));
-        $actuals = $this->formatSnapshotActualItems($this->retrospectRepository->listActualItems($reportId, $sort));
+        $plans = $this->formatSnapshotPlanItems($this->retrospectRepository->listPlanItems($reportId, $userId));
+        $actuals = $this->formatSnapshotActualItems($this->retrospectRepository->listActualItems($reportId, $userId, $sort));
         $comparison = $this->buildPlanActualComparison($plans, $actuals);
         $summary['planAchievementLabel'] = $this->planAchievementLabel($summary['planTotalCount'], $summary['planAchievementRate'], $comparison['hasAmbiguousLinks']);
         $summary['plannedMinutes'] = $comparison['plannedMinutes'];
@@ -661,7 +661,7 @@ final class RetrospectService
             'summary' => $summary,
             'planItems' => $plans,
             'actualItems' => $actuals,
-            'routineItems' => $this->formatSnapshotRoutineItems($this->retrospectRepository->listRoutineItems($reportId)),
+            'routineItems' => $this->formatSnapshotRoutineItems($this->retrospectRepository->listRoutineItems($reportId, $userId)),
             'activityComparisons' => $comparison['activities'],
             'unplannedActualItems' => $comparison['unplannedActuals'],
         ];

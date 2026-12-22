@@ -1,5 +1,17 @@
 # Database Migrations
 
+## Login attempt limits
+
+Before deploying the login limiter to an existing MySQL/MariaDB database, apply `sql/migration.login_rate_limits.mysql.sql`; the migration creates only a new rate-limit table and can be reapplied safely. New MySQL and SQLite schemas include it; existing SQLite installs create it through the schema bootstrap. The application fails closed with a generic message if the rate-limit store is unavailable. The limiter stores SHA-256 digests of bucket identifiers, not raw email addresses or IPs; digests are not encryption and may be guessable. Old buckets are opportunistically removed after 24 hours.
+
+Password login permits 5 attempts per account/address pair, 10 per account and 100 per address in a 15-minute fixed window. A successful password login clears its account and pair buckets but not the address bucket. Only the server's `REMOTE_ADDR` is used; forwarded headers are not trusted. Deployments behind a reverse proxy must configure trusted proxy address handling at the web-server layer or all users may share the proxy address and its limit. This does not limit Google OAuth or replace edge-level abuse protection.
+
+## Account session revocation
+
+Before deploying the session-revocation change to an existing MySQL/MariaDB database, back up the database and apply `sql/migration.user_session_version.mysql.sql` once if `user.session_version` is absent. New schemas include the column. SQLite adds it automatically when opening an existing database; the matching SQLite migration is provided for controlled manual use. Existing sessions without the version are rejected and may require signing in again; an existing remember token can still authenticate an active account when there is no session. Deactivation increments the version and deletes all remembered-login tokens in one transaction, so older sessions remain invalid even after reactivation. Token issuance also requires the session's version to match an active account, preventing a stale in-flight login from creating a reusable token after deactivation.
+
+Account deactivation must go through `User::deactivateById`; an operator who changes `is_active` directly must also increment `session_version` and revoke that user's remembered tokens in the same transaction. Otherwise sessions that never made a request during the inactive interval can become valid again when the account is reactivated.
+
 ## To-do follow-up and explicit carryover registration
 
 Existing MySQL/MariaDB installs apply `sql/migration.todo_followup.mysql.sql`, then `sql/migration.todo_carryover.mysql.sql`, each once after backup. They add a nullable follow-up note, a nullable self-referencing source ID and a unique daily-plan/source index. Existing tasks stay unchanged and no tasks are copied by migration. Current full schemas already include these objects; do not reapply incremental ALTERs to them.

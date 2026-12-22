@@ -70,7 +70,7 @@ final class CalendarController
     public function claimRetrospectPrompt(): void
     {
         if (!Csrf::verify($_POST['_csrf_token'] ?? null)) {
-            $this->respondJson(['ok' => false], 419);
+            $this->respondJson(['ok' => false], 403);
         }
         $date = is_string($_POST['date'] ?? null) ? $_POST['date'] : '';
         $this->respondJson(['ok' => true, 'show' => $this->calendarService->claimRetrospectPrompt($this->userId(), $date)]);
@@ -121,7 +121,7 @@ final class CalendarController
     public function convertEventToPlan(): void
     {
         if (!Csrf::verify($_POST['_csrf_token'] ?? null)) {
-            $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해주세요.'], 419);
+            $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해주세요.'], 403);
         }
         $eventId = filter_var($_POST['event_id'] ?? null, FILTER_VALIDATE_INT);
         if (!$eventId || $eventId <= 0 || ($_POST['discard_actual'] ?? '') !== '1') {
@@ -173,7 +173,7 @@ final class CalendarController
     public function updateEventTag(): void
     {
         if (!Csrf::verify($_POST['_csrf_token'] ?? null)) {
-            $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해 주세요.'], 419);
+            $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해 주세요.'], 403);
         }
 
         $eventId = filter_var($_POST['event_id'] ?? null, FILTER_VALIDATE_INT);
@@ -211,7 +211,7 @@ final class CalendarController
     public function resizeActualEvent(): void
     {
         if (!Csrf::verify($_POST['_csrf_token'] ?? null)) {
-            if ($this->isJsonRequest()) $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해 주세요.'], 419);
+            if ($this->isJsonRequest()) $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해 주세요.'], 403);
             $this->redirectWithErrors($this->calendarPath($_POST['date'] ?? null), ['general' => '요청이 만료되었습니다. 다시 시도해 주세요.']);
         }
 
@@ -232,7 +232,7 @@ final class CalendarController
     public function setDayPlan(): void
     {
         if (!Csrf::verify($_POST['_csrf_token'] ?? null)) {
-            if ($this->isJsonRequest()) $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다.'], 419);
+            if ($this->isJsonRequest()) $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다.'], 403);
             $this->redirectWithErrors($this->calendarPath($_POST['date'] ?? null), ['general' => '요청이 만료되었습니다. 다시 시도해주세요.']);
         }
 
@@ -272,7 +272,7 @@ final class CalendarController
 
     public function storePlanItemWithBlock(): void
     {
-        if (!Csrf::verify($_POST['_csrf_token'] ?? null)) $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해 주세요.'], 419);
+        if (!Csrf::verify($_POST['_csrf_token'] ?? null)) $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해 주세요.'], 403);
         $input = $_POST;
         $input['schedule_type'] = 'timed';
         $validation = $this->calendarService->validateDailyPlanItemInput($input);
@@ -320,7 +320,7 @@ final class CalendarController
 
         if (!Csrf::verify($_POST['_csrf_token'] ?? null)) {
             if ($this->isJsonRequest()) {
-                $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해주세요.'], 419);
+                $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해주세요.'], 403);
             }
             $this->redirectWithErrors($path, ['general' => '요청이 만료되었습니다. 다시 시도해주세요.']);
         }
@@ -349,7 +349,7 @@ final class CalendarController
     public function storePlanBlock(): void
     {
         if (!Csrf::verify($_POST['_csrf_token'] ?? null)) {
-            if ($this->isJsonRequest()) $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해 주세요.'], 419);
+            if ($this->isJsonRequest()) $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해 주세요.'], 403);
             $this->redirectWithErrors($this->calendarPath($_POST['date'] ?? null, 'plan'), ['general' => '요청이 만료되었습니다. 다시 시도해 주세요.']);
         }
         $templateId = filter_var($_POST['block_template_id'] ?? null, FILTER_VALIDATE_INT);
@@ -375,7 +375,7 @@ final class CalendarController
     public function updatePlanBlock(): void
     {
         if (!Csrf::verify($_POST['_csrf_token'] ?? null)) {
-            if ($this->isJsonRequest()) $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해 주세요.'], 419);
+            if ($this->isJsonRequest()) $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해 주세요.'], 403);
             $this->redirectWithErrors($this->calendarPath($_POST['date'] ?? null, 'plan'), ['general' => '요청이 만료되었습니다. 다시 시도해 주세요.']);
         }
         $validation = $this->calendarService->validateDailyPlanBlockInput($_POST, true);
@@ -395,7 +395,7 @@ final class CalendarController
     public function deletePlanBlock(): void
     {
         if (!Csrf::verify($_POST['_csrf_token'] ?? null)) {
-            if ($this->isJsonRequest()) $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해 주세요.'], 419);
+            if ($this->isJsonRequest()) $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해 주세요.'], 403);
             $this->redirectWithErrors($this->calendarPath($_POST['date'] ?? null, 'plan'), ['general' => '요청이 만료되었습니다. 다시 시도해 주세요.']);
         }
         $blockId = filter_var($_POST['daily_plan_block_id'] ?? null, FILTER_VALIDATE_INT);
@@ -419,7 +419,7 @@ final class CalendarController
 
     public function updatePlanBlockReminder(): void
     {
-        if (!Csrf::verify($_POST['_csrf_token'] ?? null)) $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해 주세요.'], 419);
+        if (!Csrf::verify($_POST['_csrf_token'] ?? null)) $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해 주세요.'], 403);
         $result = $this->calendarService->updatePlanReminder($this->userId(), $_POST);
         if (!$result['ok']) $this->respondJson($result, (int) $result['status']);
         $settings = $this->notificationService->settings($this->userId());
@@ -446,7 +446,7 @@ final class CalendarController
     {
         $date = $_POST['date'] ?? null;
         if (!Csrf::verify($_POST['_csrf_token'] ?? null)) {
-            if ($this->isJsonRequest()) $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해 주세요.'], 419);
+            if ($this->isJsonRequest()) $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해 주세요.'], 403);
             $this->redirectWithErrors($this->calendarPath($date, 'plan'), ['general' => '요청이 만료되었습니다. 다시 시도해 주세요.']);
         }
         $blockId = filter_var($_POST['daily_plan_block_id'] ?? null, FILTER_VALIDATE_INT);
@@ -471,7 +471,7 @@ final class CalendarController
 
     public function updatePlanBlockStatus(): void
     {
-        if (!Csrf::verify($_POST['_csrf_token'] ?? null)) $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다.'], 419);
+        if (!Csrf::verify($_POST['_csrf_token'] ?? null)) $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다.'], 403);
         $id = filter_var($_POST['daily_plan_block_id'] ?? null, FILTER_VALIDATE_INT);
         $status = is_string($_POST['manual_status'] ?? null) ? $_POST['manual_status'] : '';
         if ($id !== false && $id > 0 && $this->calendarService->planBlockFollowsTodo($this->userId(), (int) $id)) {
@@ -485,7 +485,7 @@ final class CalendarController
 
     public function detachPlanBlockActuals(): void
     {
-        if (!Csrf::verify($_POST['_csrf_token'] ?? null)) $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해 주세요.'], 419);
+        if (!Csrf::verify($_POST['_csrf_token'] ?? null)) $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해 주세요.'], 403);
         $id = filter_var($_POST['daily_plan_block_id'] ?? null, FILTER_VALIDATE_INT);
         if ($id === false || $id <= 0 || !$this->calendarService->detachDailyPlanBlockActuals($this->userId(), (int) $id)) {
             $this->respondJson(['ok' => false, 'message' => '연결을 해제하지 못했습니다.'], 422);

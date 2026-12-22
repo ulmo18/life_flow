@@ -111,7 +111,7 @@ final class PlanRepository
                 $this->db->rollBack();
             }
 
-            error_log('[plan] create failed: ' . $exception->getMessage());
+            error_log('[plan] create failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return null;
         }
     }
@@ -156,7 +156,7 @@ final class PlanRepository
                 $this->db->rollBack();
             }
 
-            error_log('[plan] edit failed: ' . $exception->getMessage());
+            error_log('[plan] edit failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return null;
         }
     }
@@ -186,7 +186,7 @@ final class PlanRepository
                 $this->db->rollBack();
             }
 
-            error_log('[plan] copy failed: ' . $exception->getMessage());
+            error_log('[plan] copy failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return null;
         }
     }

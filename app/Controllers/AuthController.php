@@ -7,10 +7,12 @@ namespace App\Controllers;
 use App\Core\Csrf;
 use App\Core\I18n;
 use App\Core\Database;
+use App\Core\RequestSecurity;
 use App\Models\SocialAccount;
 use App\Models\User;
 use App\Models\UserPreferenceRepository;
 use App\Services\GoogleOAuthService;
+use App\Services\LoginRateLimitService;
 use App\Services\NotificationService;
 use App\Services\RememberMeService;
 use Throwable;
@@ -119,7 +121,7 @@ final class AuthController
                     $db->rollBack();
                 }
 
-                error_log('[google_oauth] registration failed: ' . $exception->getMessage());
+                error_log('[google_oauth] registration failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
                 $this->redirectWithErrors('/register', [
                     'general' => 'Google 회원가입 처리 중 오류가 발생했습니다.',
                 ], [
@@ -136,6 +138,7 @@ final class AuthController
                 'id' => $userId,
                 'email' => $email,
                 'nickname' => $nickname,
+                'session_version' => 0,
             ]);
             $this->setRecentLoginMethodCookie('google');
             $this->redirect('/dashboard');
@@ -185,13 +188,23 @@ final class AuthController
         $userModel = new User();
         $user = null;
         if ($errors === []) {
-            $user = $userModel->findByEmail($email);
-            $isValidUser = $user !== null
-                && (int) $user['is_active'] === 1
-                && password_verify($password, (string) $user['password_hash']);
-
-            if (!$isValidUser) {
-                $errors['general'] = '이메일 또는 비밀번호가 올바르지 않습니다.';
+            $limiter = new LoginRateLimitService();
+            $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+            try {
+                $allowed = $limiter->allowAttempt($email, $ip);
+            } catch (Throwable $exception) {
+                error_log('[auth] login rate limit unavailable');
+                $allowed = false;
+                $errors['general'] = '로그인 보안 기능을 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.';
+            }
+            if (!$allowed && $errors === []) {
+                $errors['general'] = '로그인 시도가 너무 많습니다. 최대 15분 후 다시 시도해 주세요.';
+            } elseif ($allowed) {
+                $user = $userModel->findByEmail($email);
+                $isValidUser = $user !== null
+                    && (int) $user['is_active'] === 1
+                    && password_verify($password, (string) $user['password_hash']);
+                if (!$isValidUser) $errors['general'] = '이메일 또는 비밀번호가 올바르지 않습니다.';
             }
         }
 
@@ -201,6 +214,14 @@ final class AuthController
 
         session_regenerate_id(true);
         $this->setAuthenticatedUserSession($user);
+        try {
+            $limiter->clearSuccessfulLogin($email, $ip);
+        } catch (Throwable $exception) {
+            error_log('[auth] login rate limit reset failed');
+            $_SESSION = [];
+            session_regenerate_id(true);
+            $this->redirectWithErrors('/login', ['general' => '로그인 보안 기능을 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.']);
+        }
 
         if ($rememberMe) {
             $this->rememberMeService->issueToken((int) $user['id']);
@@ -240,7 +261,7 @@ final class AuthController
         }
 
         if (!empty($_GET['error'])) {
-            error_log('[google_oauth] callback error: ' . (string) $_GET['error']);
+            error_log('[google_oauth] callback error');
             $this->redirectWithErrors('/login', ['general' => 'Google 로그인 과정이 취소되었거나 실패했습니다.']);
         }
 
@@ -275,11 +296,8 @@ final class AuthController
         } else {
             $existingUser = $userModel->findByEmail((string) $googleUser['email']);
 
-            // MVP 채택 정책: 이메일이 같고 활성 계정이면 자동 연결.
-            if ($existingUser !== null && (int) $existingUser['is_active'] === 1) {
-                $userId = (int) $existingUser['id'];
-            } elseif ($existingUser !== null) {
-                $this->redirectWithErrors('/login', ['general' => '비활성 계정은 로그인할 수 없습니다.']);
+            if ($existingUser !== null) {
+                $this->redirectWithErrors('/login', ['general' => '같은 이메일의 계정이 이미 있습니다. 기존 로그인 방법을 이용해 주세요.']);
             } else {
                 $nickname = trim((string) ($googleUser['name'] ?? ''));
                 if ($nickname === '') {
@@ -295,16 +313,6 @@ final class AuthController
                 $this->redirect('/register');
             }
 
-            $linked = $socialAccountModel->create(
-                (int) $userId,
-                'google',
-                (string) $googleUser['provider_user_id'],
-                (string) $googleUser['email']
-            );
-
-            if (!$linked) {
-                $this->redirectWithErrors('/login', ['general' => 'Google 계정 연동 중 오류가 발생했습니다.']);
-            }
         }
 
         $user = $userModel->findById((int) $userId);
@@ -387,7 +395,7 @@ final class AuthController
     {
         if (!Csrf::verify($_POST['_csrf_token'] ?? null)) {
             if ($this->expectsJson()) {
-                $this->jsonResponse(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해주세요.'], 419);
+                $this->jsonResponse(['ok' => false, 'message' => '요청이 만료되었습니다. 다시 시도해주세요.'], 403);
             }
             $this->redirectWithErrors('/settings', ['general' => '요청이 만료되었습니다. 다시 시도해주세요.']);
         }
@@ -619,7 +627,7 @@ final class AuthController
         setcookie(self::RECENT_LOGIN_COOKIE, $method, [
             'expires' => time() + (60 * 60 * 24 * 30),
             'path' => '/',
-            'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+            'secure' => RequestSecurity::secureRequest(),
             'httponly' => true,
             'samesite' => 'Lax',
         ]);
@@ -628,6 +636,13 @@ final class AuthController
     private function setAuthenticatedUserSession(array $user): void
     {
         $_SESSION['user_id'] = (int) $user['id'];
+        $state = (new User())->sessionState((int) $user['id']);
+        if ($state === null || (int) $state['is_active'] !== 1 || !isset($user['session_version'])
+            || (int) $user['session_version'] !== (int) $state['session_version']) {
+            $this->destroySession();
+            $this->redirect('/login');
+        }
+        $_SESSION['session_version'] = (int) $state['session_version'];
         $_SESSION['user_nickname'] = (string) ($user['nickname'] ?? '');
         $_SESSION['user_email'] = (string) ($user['email'] ?? '');
         $preferences = (new UserPreferenceRepository())->get((int) $user['id']);

@@ -159,7 +159,7 @@ final class CalendarTagRepository
                 $this->db->rollBack();
             }
 
-            error_log('[calendar-tag] delete failed: ' . $exception->getMessage());
+            error_log('[calendar-tag] delete failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return false;
         }
     }

@@ -54,7 +54,7 @@ final class TodoController
     public function complete(): void
     {
         if (!Csrf::verify($_POST['_csrf_token'] ?? null)) {
-            $this->respond(['ok' => false, 'message' => t('todo.invalid')], 419);
+            $this->respond(['ok' => false, 'message' => t('todo.invalid')], 403);
         }
 
         $itemId = filter_var($_POST['daily_plan_item_id'] ?? null, FILTER_VALIDATE_INT);
@@ -85,7 +85,7 @@ final class TodoController
         $returnPath = $this->returnPath($_POST['return_to'] ?? null, $_POST['date'] ?? null);
         if (!Csrf::verify($_POST['_csrf_token'] ?? null)) {
             if ($this->isJsonRequest()) {
-                $this->respond(['ok' => false, 'message' => t('todo.invalid')], 419);
+                $this->respond(['ok' => false, 'message' => t('todo.invalid')], 403);
             }
             $_SESSION['errors'] = ['general' => t('todo.invalid')];
             header('Location: ' . $returnPath);
@@ -126,7 +126,7 @@ final class TodoController
     public function updateStatus(): void
     {
         if (!Csrf::verify($_POST['_csrf_token'] ?? null)) {
-            $this->respond(['ok' => false, 'message' => '요청이 만료되었습니다.'], 419);
+            $this->respond(['ok' => false, 'message' => '요청이 만료되었습니다.'], 403);
         }
         $itemId = filter_var($_POST['daily_plan_item_id'] ?? null, FILTER_VALIDATE_INT);
         $status = is_string($_POST['status'] ?? null) ? $_POST['status'] : '';
@@ -134,7 +134,7 @@ final class TodoController
             $result = $this->todoService->saveStatus($this->userId(), (int) $itemId, $status, array_key_exists('note', $_POST) ? $_POST['note'] : null);
             if (!$result['ok']) $this->respond($result, $result['code']);
         } catch (\Throwable $exception) {
-            error_log('[todo] status update failed: ' . $exception->getMessage());
+            error_log('[todo] status update failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             $this->respond(['ok' => false, 'message' => '상태를 변경하지 못했습니다. 다시 시도해 주세요.'], 500);
         }
         $this->respond(['ok' => true, 'status' => $status], 200);
@@ -149,14 +149,14 @@ final class TodoController
 
     public function saveFollowup(): void
     {
-        if (!Csrf::verify($_POST['_csrf_token'] ?? null)) $this->respond(['ok' => false, 'message' => '요청이 만료되었습니다.'], 419);
+        if (!Csrf::verify($_POST['_csrf_token'] ?? null)) $this->respond(['ok' => false, 'message' => '요청이 만료되었습니다.'], 403);
         $result = $this->todoService->saveFollowup($this->userId(), $_POST);
         $this->respond($result, $result['status'] ?? 200);
     }
 
     public function registerCarryover(): void
     {
-        if (!Csrf::verify($_POST['_csrf_token'] ?? null)) $this->respond(['ok' => false, 'message' => '요청이 만료되었습니다.'], 419);
+        if (!Csrf::verify($_POST['_csrf_token'] ?? null)) $this->respond(['ok' => false, 'message' => '요청이 만료되었습니다.'], 403);
         $result = $this->todoService->registerCarryover($this->userId(), $_POST);
         if ($result['ok']) $_SESSION['flash_success'] = $result['message'];
         $this->respond($result, $result['status'] ?? 200);
@@ -165,7 +165,7 @@ final class TodoController
     public function delete(): void
     {
         if (!Csrf::verify($_POST['_csrf_token'] ?? null)) {
-            $this->respond(['ok' => false, 'message' => '요청이 만료되었습니다.'], 419);
+            $this->respond(['ok' => false, 'message' => '요청이 만료되었습니다.'], 403);
         }
         $itemId = filter_var($_POST['daily_plan_item_id'] ?? null, FILTER_VALIDATE_INT);
         $result = $this->todoService->deleteToday($this->userId(), $itemId === false ? 0 : (int) $itemId);
@@ -174,7 +174,7 @@ final class TodoController
 
     public function storeRecurring(): void
     {
-        if (!Csrf::verify($_POST['_csrf_token'] ?? null)) $this->respond(['ok' => false, 'message' => '요청이 만료되었습니다.'], 419);
+        if (!Csrf::verify($_POST['_csrf_token'] ?? null)) $this->respond(['ok' => false, 'message' => '요청이 만료되었습니다.'], 403);
         $result = $this->todoService->createRecurring($this->userId(), $_POST);
         if ($result['ok']) $_SESSION['flash_success'] = $result['message'];
         $this->respond($result, $result['ok'] ? 201 : 422);

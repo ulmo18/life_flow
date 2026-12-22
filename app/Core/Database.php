@@ -92,6 +92,7 @@ final class Database
         $exists = $connection->query("SELECT name FROM sqlite_master WHERE type='table' AND name='user' LIMIT 1");
         if ($exists !== false && $exists->fetchColumn() !== false) {
             self::ensureSqliteUserConsentColumns($connection);
+            self::ensureSqliteUserSessionVersion($connection);
             self::ensureSqliteRoutineGoalColumn($connection);
             self::ensureSqliteRoutineLifecycle($connection);
             self::ensureSqliteCalendarScheduleType($connection);
@@ -130,6 +131,14 @@ final class Database
         }
 
         $connection->exec($schemaSql);
+    }
+
+    private static function ensureSqliteUserSessionVersion(PDO $connection): void
+    {
+        $columns = array_column($connection->query('PRAGMA table_info(user)')->fetchAll(), 'name');
+        if (!in_array('session_version', $columns, true)) {
+            $connection->exec('ALTER TABLE user ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0');
+        }
     }
 
     private static function ensureSqliteUserConsentColumns(PDO $connection): void

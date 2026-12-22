@@ -239,25 +239,25 @@ final class RetrospectRepository
                 $this->db->rollBack();
             }
 
-            error_log('[retrospect] publish failed: ' . $exception->getMessage());
+            error_log('[retrospect] publish failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return false;
         }
     }
 
     /** @return array<int, array<string, mixed>> */
-    public function listPlanItems(int $reportId): array
+    public function listPlanItems(int $reportId, int $userId): array
     {
         return $this->fetchItems(
             'SELECT *
              FROM retrospect_report_plan_items
-             WHERE report_id = :report_id
+             WHERE report_id IN (SELECT id FROM retrospect_reports WHERE id = :report_id AND user_id = :user_id)
              ORDER BY sort_order ASC, start_index ASC, id ASC',
-            $reportId
+            $reportId, $userId
         );
     }
 
     /** @return array<int, array<string, mixed>> */
-    public function listActualItems(int $reportId, string $sort): array
+    public function listActualItems(int $reportId, int $userId, string $sort): array
     {
         $orderBy = $sort === 'tag'
             ? 'tag_name_snapshot ASC, start_index ASC, id ASC'
@@ -269,45 +269,45 @@ final class RetrospectRepository
         return $this->fetchItems(
             'SELECT *, ' . $blockColumn . '
              FROM retrospect_report_actual_items
-             WHERE report_id = :report_id
+             WHERE report_id IN (SELECT id FROM retrospect_reports WHERE id = :report_id AND user_id = :user_id)
              ORDER BY ' . $orderBy,
-            $reportId
+            $reportId, $userId
         );
     }
 
     /** @return array<int, array<string, mixed>> */
-    public function listRoutineItems(int $reportId): array
+    public function listRoutineItems(int $reportId, int $userId): array
     {
         return $this->fetchItems(
             'SELECT *
              FROM retrospect_report_routine_items
-             WHERE report_id = :report_id
+             WHERE report_id IN (SELECT id FROM retrospect_reports WHERE id = :report_id AND user_id = :user_id)
              ORDER BY sort_order ASC, id ASC',
-            $reportId
+            $reportId, $userId
         );
     }
 
     /** @return array<int, array<string, mixed>> */
-    public function listMemoItems(int $reportId): array
+    public function listMemoItems(int $reportId, int $userId): array
     {
         return $this->fetchItems(
             'SELECT *
              FROM retrospect_report_memo_items
-             WHERE report_id = :report_id
+             WHERE report_id IN (SELECT id FROM retrospect_reports WHERE id = :report_id AND user_id = :user_id)
              ORDER BY created_at_snapshot ASC, id ASC',
-            $reportId
+            $reportId, $userId
         );
     }
 
     /** @return array<int, array<string, mixed>> */
-    public function listMilestoneItems(int $reportId): array
+    public function listMilestoneItems(int $reportId, int $userId): array
     {
         return $this->fetchItems(
             'SELECT *
              FROM retrospect_report_milestone_items
-             WHERE report_id = :report_id
+             WHERE report_id IN (SELECT id FROM retrospect_reports WHERE id = :report_id AND user_id = :user_id)
              ORDER BY sort_order ASC, id ASC',
-            $reportId
+            $reportId, $userId
         );
     }
 
@@ -1053,10 +1053,10 @@ final class RetrospectRepository
     }
 
     /** @return array<int, array<string, mixed>> */
-    private function fetchItems(string $sql, int $reportId): array
+    private function fetchItems(string $sql, int $reportId, int $userId): array
     {
         $stmt = $this->db->prepare($sql);
-        $stmt->execute(['report_id' => $reportId]);
+        $stmt->execute(['report_id' => $reportId, 'user_id' => $userId]);
 
         return $stmt->fetchAll();
     }

@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS `user` (
   `nickname` VARCHAR(50) NOT NULL,
   `role` VARCHAR(20) NOT NULL DEFAULT 'user',
   `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+  `session_version` INT NOT NULL DEFAULT 0,
   `last_login_at` DATETIME NULL,
   `terms_agreed_at` DATETIME NULL,
   `privacy_agreed_at` DATETIME NULL,
@@ -20,6 +21,13 @@ CREATE TABLE IF NOT EXISTS `user` (
   UNIQUE KEY `uq_user_email` (`email`),
   KEY `idx_user_role` (`role`),
   KEY `idx_user_is_active` (`is_active`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS login_rate_limits (
+  bucket_key CHAR(64) NOT NULL PRIMARY KEY,
+  attempt_count INT NOT NULL,
+  window_started BIGINT NOT NULL,
+  KEY idx_login_rate_limits_started (window_started)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `execution_energy_profiles` (
