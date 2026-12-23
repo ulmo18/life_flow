@@ -95,6 +95,12 @@ $router->get('/auth/google/callback', [$authController, 'handleGoogleCallback'],
 $router->get('/auth/google/callback.php', [$authController, 'handleGoogleCallback'], ['guest']);
 
 $router->get('/dashboard', [$authController, 'dashboard'], ['auth']);
+$pinboardController = new \App\Controllers\PinboardController();
+$router->get('/pinboard', [$pinboardController, 'index'], ['auth']);
+$router->post('/pinboard/capture', [$pinboardController, 'capture'], ['auth']);
+$router->post('/pinboard/register', [$pinboardController, 'register'], ['auth']);
+$router->post('/pinboard/recurring', [$pinboardController, 'recurring'], ['auth']);
+$router->post('/calendar/anniversary', [new \App\Controllers\AnniversaryController(), 'save'], ['auth']);
 $router->get('/prototype/timeblock-planner/', [$prototypeController, 'timeblockPlanner'], ['auth']);
 $router->get('/prototype/timeblock-planner/styles.css', [$prototypeController, 'timeblockPlannerStyles'], ['auth']);
 $router->get('/prototype/timeblock-planner/app.js', [$prototypeController, 'timeblockPlannerScript'], ['auth']);

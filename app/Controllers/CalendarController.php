@@ -34,6 +34,7 @@ final class CalendarController
         $this->render('pages/calendar/index', [
             'title' => t('nav.schedule'),
             'calendar' => $calendar,
+            'anniversaries' => (new \App\Models\PersonalAnniversary())->forDate($userId, $calendar['date']),
             'dailyDateClass' => (new DailyDateAppearanceService())->getClass((string) $calendar['date']),
             'calendarMode' => $calendarMode,
             'headerGuidance' => $calendar['headerGuidance'] ?? null,
@@ -54,6 +55,7 @@ final class CalendarController
             'pageScripts' => [
                 $this->versionedAsset('/assets/js/components/location-fields.js'),
                 '/assets/js/components/time-grid-selection.js',
+                $this->versionedAsset('/assets/js/pages/anniversary.js'),
                 '/assets/js/components/routine-state.js',
                 $this->versionedAsset('/assets/js/components/calendar-energy-input.js'),
                 $this->versionedAsset('/assets/js/components/plan-reminder.js'),

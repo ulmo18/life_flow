@@ -37,6 +37,14 @@ $enabledBlockTemplates = array_values(array_filter($calendar['blockTemplates'] ?
 >
     <div class="calendar-context-sticky">
     <?php $dailyDateContext = ['title' => '일정', 'path' => '/calendar', 'date' => $calendar['date'], 'prevDate' => $calendar['prevDate'], 'nextDate' => $calendar['nextDate'], 'todayDate' => $calendar['todayDate'], 'isToday' => $calendar['isToday'], 'inputId' => 'calendarContextDate', 'mode' => $calendarMode]; require __DIR__ . '/../../components/daily-date-navigation.php'; ?>
+    <?php if ($anniversaries ?? []): ?>
+        <details class="calendar-anniversaries">
+            <summary>기념일 · <?= e($anniversaries[0]['title']) ?><?= count($anniversaries) > 1 ? ' +' . (count($anniversaries) - 1) : '' ?></summary>
+            <?php foreach ($anniversaries as $anniversary): ?>
+                <button type="button" class="btn btn-ghost" data-anniversary-open data-id="<?= (int) $anniversary['id'] ?>" data-title="<?= e($anniversary['title']) ?>" data-date="<?= e($anniversary['anniversary_date']) ?>" data-yearly="<?= (int) $anniversary['repeats_yearly'] ?>"><?= e($anniversary['title']) ?></button>
+            <?php endforeach; ?>
+        </details>
+    <?php endif; ?>
     <div class="calendar-sticky-timetable-titles"><button type="button" data-calendar-view="plan" aria-pressed="false" aria-label="계획 시간표 보기 전환">계획</button><span class="calendar-work-status" data-calendar-work-status role="status" aria-live="polite"></span><button type="button" data-calendar-view="actual" aria-pressed="false" aria-label="실제 시간표 보기 전환">실제</button></div>
     <?php if (!empty($calendar['todayReviewPending'])): ?>
     <a class="calendar-evening-review" data-calendar-evening-review data-today="<?= e((string) $calendar['todayDate']) ?>" href="/retrospect?date=<?= e((string) $calendar['todayDate']) ?>" <?= (int) date('G') < 22 ? 'hidden' : '' ?>><span>오늘의 흐름을 가볍게 돌아볼까요?</span><strong>회고하기 ›</strong></a>
@@ -368,6 +376,7 @@ $enabledBlockTemplates = array_values(array_filter($calendar['blockTemplates'] ?
                 <?php if (!empty($calendar['planGroups'])): ?>
                 <?php endif; ?>
                 <button type="button" data-quick-memo-open><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg>메모 작성</button>
+                <button type="button" data-anniversary-open><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="14" rx="2"/><path d="M8 4v4m8-4v4M4 11h16m-8 2v5m-2.5-2.5h5"/></svg>기념일 추가</button>
                 <button type="button" data-retrospect-preview-open><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M7 8h10M7 11h4v5H7zM14 11h3M14 14h3M14 17h3"/></svg>발행 회고 보기</button>
             </div>
         </div>
@@ -882,4 +891,28 @@ $enabledBlockTemplates = array_values(array_filter($calendar['blockTemplates'] ?
     </script>
 <?php endif; ?>
 
+<dialog class="ui-standard-sheet ui-form-sheet calendar-anniversary-sheet" id="calendarAnniversary" aria-labelledby="calendarAnniversaryTitle">
+    <header class="ui-form-sheet-header">
+        <strong id="calendarAnniversaryTitle">기념일</strong>
+        <button type="button" class="ui-close-button" data-anniversary-close aria-label="닫기">×</button>
+    </header>
+    <form method="post" action="/calendar/anniversary">
+        <input type="hidden" name="_csrf_token" value="<?= e($csrfToken) ?>">
+        <input type="hidden" name="view_date" value="<?= e($calendar['date']) ?>">
+        <input type="hidden" name="mode" value="<?= e($calendarMode) ?>">
+        <input type="hidden" name="id" value="">
+        <input type="hidden" name="operation" value="save">
+        <div class="form-group"><label class="form-label" for="anniversaryName">이름</label><input class="input" id="anniversaryName" name="title" maxlength="80" required></div>
+        <div class="form-group"><label class="form-label" for="anniversaryDate">날짜</label><input class="input" id="anniversaryDate" type="date" name="anniversary_date" min="1000-01-01" max="9999-12-31" required></div>
+        <fieldset class="importance-choice-group">
+            <legend>반복</legend>
+            <label><input type="radio" name="repeats_yearly" value="0" checked><span class="ui-choice-button">한 번만</span></label>
+            <label><input type="radio" name="repeats_yearly" value="1"><span class="ui-choice-button">매년</span></label>
+        </fieldset>
+        <div class="ui-form-sheet-actions">
+            <button type="button" class="btn btn-ghost ui-delay-button" data-anniversary-delete hidden><span>삭제</span></button>
+            <button type="submit" class="btn btn-primary">저장</button>
+        </div>
+    </form>
+</dialog>
 <?php require __DIR__ . '/../../layouts/footer.php'; ?>

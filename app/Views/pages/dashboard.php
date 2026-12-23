@@ -3,6 +3,7 @@
 
 <main class="page dashboard-page">
     <h1 class="sr-only">대시보드</h1>
+    <?php $quickReturn = 'dashboard'; require __DIR__ . '/../components/pinboard-capture.php'; ?>
 
     <section class="dashboard-status-card" aria-labelledby="dashboardStatusTitle">
         <div class="dashboard-status-heading"><h2 id="dashboardStatusTitle"><?= e(t('dashboard.overview')) ?></h2><time datetime="<?= e($dashboard['date']) ?>"><?= e($dashboard['date']) ?></time></div>

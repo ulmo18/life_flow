@@ -969,16 +969,17 @@ final class CalendarRepository
         ?int $carryoverSourceId = null,
         array $locationChange = []
     ): ?int {
+        $ownsTransaction = !$this->db->inTransaction();
         try {
-            $this->db->beginTransaction();
+            if ($ownsTransaction) $this->db->beginTransaction();
             $carryover = null;
             if ($carryoverSourceId !== null) {
                 $carryover = $this->supportsTodoCarryover() ? $this->getTodoFollowup($userId, $carryoverSourceId) : null;
                 if ($carryover === null || $carryover['calendar_date'] !== (new \DateTimeImmutable($date))->modify('-1 day')->format('Y-m-d') || !in_array($carryover['todo_status'], ['in_progress', 'postponed'], true)) {
-                    $this->db->rollBack(); return null;
+                    if ($ownsTransaction) $this->db->rollBack(); return null;
                 }
                 $existing = $this->findTodoCarryoverRegistration($userId, $carryoverSourceId, $date);
-                if ($existing !== null) { $this->db->commit(); return $existing; }
+                if ($existing !== null) { if ($ownsTransaction) $this->db->commit(); return $existing; }
                 $title = $carryover['title']; $importance = $carryover['importance'];
                 $goalId = $carryover['goal_id'] !== null && $this->userOwnsGoal($userId, (int) $carryover['goal_id']) ? (int) $carryover['goal_id'] : null;
                 $estimatedDurationMinutes = $carryover['estimated_duration_minutes'] === null ? null : (int) $carryover['estimated_duration_minutes'];
@@ -987,7 +988,7 @@ final class CalendarRepository
             if ($placementRange !== null && (!$this->supportsDailyPlanBlocks()
                 || $placementRange[0] < 0 || $placementRange[1] > 144 || $placementRange[0] >= $placementRange[1]
                 || $this->hasOverlappingDailyPlanBlockForDay((int) $day['id'], $placementRange[0], $placementRange[1]))) {
-                $this->db->rollBack();
+                if ($ownsTransaction) $this->db->rollBack();
                 return null;
             }
             $dailyPlan = $this->getDailyPlanForDay($userId, (int) $day['id']);
@@ -1019,12 +1020,12 @@ final class CalendarRepository
 
             if ($startIndex !== null && $endIndex !== null
                 && $this->hasOverlappingDailyPlanItem($dailyPlanId, $startIndex, $endIndex)) {
-                $this->db->rollBack();
+                if ($ownsTransaction) $this->db->rollBack();
                 return null;
             }
 
             if ($goalId !== null && !$this->userOwnsGoal($userId, $goalId)) {
-                $this->db->rollBack();
+                if ($ownsTransaction) $this->db->rollBack();
                 return null;
             }
 
@@ -1060,10 +1061,11 @@ final class CalendarRepository
                 $this->createInitialDailyPlanBlock($itemId, $placementRange[0], $placementRange[1]);
             }
             (new LocationRepository())->applyChange($userId, 'todo', $itemId, $locationChange);
-            $this->db->commit();
+            if ($ownsTransaction) $this->db->commit();
 
             return $itemId;
         } catch (Throwable $exception) {
+            if (!$ownsTransaction) throw $exception;
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
             }
@@ -1271,8 +1273,9 @@ final class CalendarRepository
         ?int $dailyPlanBlockId = null,
         array $locationChange = []
     ): ?int {
+        $ownsTransaction = !$this->db->inTransaction();
         try {
-            $this->db->beginTransaction();
+            if ($ownsTransaction) $this->db->beginTransaction();
             $day = $this->getOrCreateDay($userId, $date);
 
             if ($scheduleType === 'unscheduled') {
@@ -1286,11 +1289,11 @@ final class CalendarRepository
             // explicitly opt-in relationship that may have multiple Actuals.
             if ($dailyPlanItemId !== null && $dailyPlanBlockId === null
                 && !$this->canUseDailyPlanItem($userId, (int) $day['id'], $dailyPlanItemId)) {
-                $this->db->rollBack();
+                if ($ownsTransaction) $this->db->rollBack();
                 return null;
             }
             if (!$this->canUseDailyPlanBlock($userId, (int) $day['id'], $dailyPlanItemId, $dailyPlanBlockId)) {
-                $this->db->rollBack();
+                if ($ownsTransaction) $this->db->rollBack();
                 return null;
             }
             $planData = $dailyPlanItemId === null ? null : $this->dailyPlanItemLinkData($dailyPlanItemId);
@@ -1301,12 +1304,12 @@ final class CalendarRepository
 
             if ($scheduleType === 'timed' && $startIndex !== null && $endIndex !== null
                 && $this->hasOverlappingEvent($userId, (int) $day['id'], $startIndex, $endIndex)) {
-                $this->db->rollBack();
+                if ($ownsTransaction) $this->db->rollBack();
                 return null;
             }
 
             if ($calendarTagId !== null && !$this->calendarTagExists($userId, $calendarTagId)) {
-                $this->db->rollBack();
+                if ($ownsTransaction) $this->db->rollBack();
                 return null;
             }
 
@@ -1339,10 +1342,11 @@ final class CalendarRepository
 
             $eventId = (int) $this->db->lastInsertId();
             (new LocationRepository())->applyChange($userId, 'actual', $eventId, $locationChange);
-            $this->db->commit();
+            if ($ownsTransaction) $this->db->commit();
 
             return $eventId;
         } catch (Throwable $exception) {
+            if (!$ownsTransaction) throw $exception;
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
             }

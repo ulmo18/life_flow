@@ -2378,3 +2378,19 @@ body[data-theme='dark'] .calendar-actual-form .calendar-additional-records .cale
 .calendar-template-dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
 .calendar-template-dialog .calendar-plan-picker{grid-template-rows:minmax(0,1fr) auto;min-height:0}
 .calendar-template-body{min-height:0;overflow:auto;overscroll-behavior:contain}
+
+.calendar-anniversaries { padding: 4px var(--space-3); overflow-wrap: anywhere; }
+.calendar-anniversaries > summary { min-height: 32px; cursor: pointer; }
+.calendar-anniversaries[open] { max-height: 25dvh; overflow: auto; }
+.calendar-anniversary-sheet {
+    position: fixed;
+    inset: auto 0 0;
+    width: min(100%, var(--ui-sheet-width));
+    max-height: 82dvh;
+    margin: 0 auto;
+    overflow: auto;
+    border: 0;
+    color: var(--color-text);
+    background: var(--color-surface);
+}
+.calendar-anniversary-sheet::backdrop { background: rgb(0 0 0 / 35%); }

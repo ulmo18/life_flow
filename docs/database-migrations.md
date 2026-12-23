@@ -155,3 +155,6 @@ SQLite fallback performs this compatibility migration automatically when the old
 ## Saved locations
 
 Apply `sql/migration.saved_locations.mysql.sql` on existing MySQL installs for optional Todo/Actual places. It creates `saved_locations` if absent; both full schemas include it. SQLite schema-object bootstrap creates it automatically, or use the matching SQLite file. No existing location is inferred or backfilled. Local development table creation was applied. See `location-feature-implementation.md`.
+## 핀보드와 개인 기념일 추가 테이블
+
+기존 MySQL 환경에는 `sql/migration.pinboard_anniversaries.mysql.sql`을 새 코드 배포 전에 적용한다. 마이그레이션은 두 테이블을 추가하며 기존 기록은 변환하지 않는다. SQLite는 앱 시작 시 기존 스키마 초기화가 테이블을 추가하며, 별도 적용 시에는 같은 이름의 SQLite 마이그레이션을 사용한다.
