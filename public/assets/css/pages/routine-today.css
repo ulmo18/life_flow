@@ -14,3 +14,5 @@
 .routine-quick-overlay { position: absolute; inset: 0; border: 0; background: rgba(26, 27, 58, .42); }
 .routine-quick-sheet form { display: grid; gap: var(--space-3); margin-top: var(--space-4); }
 .routine-quick-sheet p { margin: 0; }
+.routine-today-empty { padding:16px; }
+.routine-today-empty .ui-list-empty { font-size:14px; }

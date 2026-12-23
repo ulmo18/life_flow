@@ -1094,7 +1094,7 @@ final class RetrospectService
                     : $this->formatDurationDifference($actualDuration - $planDuration),
                 'startDifferenceLabel' => $actual === null || $planStart === null
                     ? ''
-                    : $this->formatPointDifference(($actualStart - (int) $planStart) * 10),
+                    : $this->formatDurationDifference(($actualStart - (int) $planStart) * 10),
                 'endDifferenceLabel' => $actual === null || $planEnd === null
                     ? ''
                     : $this->formatPointDifference(($actualEnd - (int) $planEnd) * 10),

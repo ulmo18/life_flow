@@ -13,6 +13,8 @@ This document describes the intended roles of the main LifeFlow menus before fea
 
 The dashboard captures quick notes into Pinboard for later classification. Personal anniversaries appear above the Schedule timetable. See [the feature notes and future all-day item design](design/pinboard-all-day-anniversaries.md).
 
+The dashboard presents Plan, Actual, and Retrospect in that order. Schedule shows a primary action for the selected view and links to the review for the same date. A To-do without a placement can open Schedule with that item selected. The Plan drawer can open the previous day's published Try and use a selected line to prefill a new To-do. The daily Retrospect opens on Schedule and explains how the plan completion rate is calculated.
+
 Read this file before changing menu behavior, menu navigation, calendar presentation of plan/routine data, or retrospective reporting flows.
 
 ## Navigation

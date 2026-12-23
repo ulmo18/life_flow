@@ -31,6 +31,7 @@ $enabledBlockTemplates = array_values(array_filter($calendar['blockTemplates'] ?
     data-timezone="<?= e(date_default_timezone_get()) ?>"
     data-current-index="<?= $calendar['currentIndex'] === null ? '' : e((string) $calendar['currentIndex']) ?>"
     data-calendar-mode="<?= e($calendarMode) ?>"
+    data-primary-mode="<?= e($calendarMode) ?>"
     data-calendar-work-mode="normal"
     data-retrospect-auto-prompt="<?= !empty($calendar['isToday']) ? '1' : '0' ?>"
     data-plan-blocks-enabled="<?= !empty($calendar['planBlocksEnabled']) ? '1' : '0' ?>"
@@ -51,8 +52,14 @@ $enabledBlockTemplates = array_values(array_filter($calendar['blockTemplates'] ?
     <?php endif; ?>
     </div>
 
+    <div class="calendar-primary-actions" aria-label="일정에서 할 일">
+        <?php if ($planActivityItems === [] && empty($calendar['planSegments'])): ?><p class="form-hint" data-calendar-mode-hint="plan">배치한 계획이 없어요. 할 일을 골라 시간을 정해 보세요.</p><?php endif; ?>
+        <?php if (empty($calendar['actualSegments'])): ?><p class="form-hint" data-calendar-mode-hint="actual">기록한 실제 일정이 없어요. 방금 한 일부터 남겨 보세요.</p><?php endif; ?>
+        <button type="button" class="btn btn-primary" data-calendar-primary="plan" data-calendar-work-mode="plan-placement">계획 배치</button>
+        <button type="button" class="btn btn-primary" data-calendar-primary="actual" data-actual-event-open>실제 일정 기록</button>
+        <a class="btn btn-ghost" href="/retrospect?date=<?= e($calendar['date']) ?>"><?= $calendar['isToday'] ? '오늘 회고' : '이 날짜 회고' ?></a>
+    </div>
     <div class="calendar-work-mode-controls" aria-label="일정 작업 모드">
-        <button type="button" data-calendar-work-mode="plan-placement" aria-pressed="false"><svg class="calendar-work-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg><span>계획 배치</span><?php if ($planActivityItems === [] && empty($calendar['planSegments'])): ?><span class="calendar-plan-start-guide" data-calendar-plan-start-guide>여기서 계획을 추가해 보세요</span><?php endif; ?></button>
         <button type="button" data-calendar-work-mode="tag-paint" aria-pressed="false"><svg class="calendar-work-icon is-tag" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h9l9 9-8 8-9-9L3 4Z"></path><circle cx="8" cy="8" r="1"></circle></svg><span>태그 칠하기</span></button>
     </div>
 
@@ -62,34 +69,21 @@ $enabledBlockTemplates = array_values(array_filter($calendar['blockTemplates'] ?
         <span data-toast-message="<?= e((string) $flashSuccess) ?>" hidden></span>
     <?php endif; ?>
 
-    <?php if (false && empty($calendar['planReminderItems'])): ?>
-        <section class="calendar-empty-prompt" data-calendar-empty-mode="plan" <?= $calendarMode !== 'plan' ? 'hidden' : '' ?>>
-            <div>
-                <strong>오늘의 계획을 하나만 적어보세요</strong>
-                <p>완벽한 시간표보다 가장 중요한 한 가지면 충분해요.</p>
-            </div>
-            <div class="calendar-empty-prompt-actions">
-                <button type="button" class="btn btn-primary" data-plan-add-open>계획 추가</button>
-            </div>
-        </section>
-    <?php endif; ?>
-
-    <?php if (false && empty($calendar['actualSegments'])): ?>
-        <section class="calendar-empty-prompt" data-calendar-empty-mode="actual" <?= $calendarMode !== 'actual' ? 'hidden' : '' ?>>
-            <div>
-                <strong>오늘의 흐름을 기록해보세요</strong>
-                <p>실행한 시간을 남기면 계획과 실제 흐름을 회고할 수 있어요.</p>
-            </div>
-            <button type="button" class="btn btn-primary" data-actual-event-open>실제 일정 추가</button>
-        </section>
-    <?php endif; ?>
-
     <div class="calendar-workspace-shell">
     <aside class="calendar-activity-panel" aria-label="계획 배치와 태그 칠하기">
         <button type="button" class="calendar-work-mode-close" data-calendar-work-mode="normal" aria-label="작업 모드 닫기">×</button>
         <section class="calendar-plan-sources" data-calendar-plan-sources>
             <div class="calendar-plan-sources-heading"><div><strong class="calendar-plan-sources-title"><svg class="calendar-work-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg>계획 배치</strong><small>계획을 선택한 뒤 시간표에서 시간을 지정하세요.</small></div><a class="calendar-plan-template-link" href="/todo?tab=recurring">반복 할 일 관리 <span aria-hidden="true">↗</span></a></div>
             <button type="button" class="btn btn-secondary calendar-template-select" data-calendar-template-open>하루 템플릿 선택</button>
+            <?php if (!empty($previousTryLines)): ?>
+                <details class="calendar-previous-try">
+                    <summary>어제 회고 · Try 보기</summary>
+                    <a href="/retrospect/report?date=<?= e($previousReviewDate) ?>">발행 회고 열기</a>
+                    <ul><?php foreach ($previousTryLines as $line): ?>
+                        <li><span><?= e($line) ?></span> <button type="button" class="btn btn-ghost" data-calendar-try-line="<?= e(mb_substr($line, 0, 80)) ?>">할 일로 가져오기</button></li>
+                    <?php endforeach; ?></ul>
+                </details>
+            <?php endif; ?>
             <div class="calendar-plan-source-list">
                 <?php foreach ($planActivityItems as $item): ?>
                     <div class="calendar-plan-source" data-plan-block-source
@@ -369,7 +363,7 @@ $enabledBlockTemplates = array_values(array_filter($calendar['blockTemplates'] ?
         <form method="post" action="/calendar/plan-block/delete" id="calendarPlanBlockDeleteForm" hidden><input type="hidden" name="_csrf_token" value="<?= e((string) $csrfToken) ?>"><input type="hidden" name="date" value="<?= e((string) $calendar['date']) ?>"><input type="hidden" name="daily_plan_block_id" id="calendarPlanBlockDeleteId"></form>
     </section>
 
-    <div class="calendar-fab <?= !empty($calendar['isToday']) && empty($calendar['actualSegments']) && empty($calendar['unscheduledEvents']) ? 'is-waiting' : '' ?>" data-calendar-fab>
+    <div class="calendar-fab" data-calendar-fab>
         <div class="calendar-fab-actions" data-calendar-fab-actions hidden>
             <div class="calendar-fab-quick-actions">
                 <?php if (!empty($calendar['isToday'])): ?><button type="button" data-condition-open><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 10h.01M16 10h.01M8 15c2.2 2 5.8 2 8 0"/></svg>오늘의 컨디션</button><?php endif; ?>

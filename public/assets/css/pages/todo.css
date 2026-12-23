@@ -127,3 +127,4 @@
 .todo-status-followup { display:grid; gap:8px; margin-top:12px; }
 .todo-status-followup[hidden], [data-status-save-actions][hidden] { display:none; }
 .todo-status-followup .form-hint { margin:0; font-size:12px; color:var(--color-text-muted); }
+.todo-place-link { flex:none; font-size:12px; }

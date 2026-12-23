@@ -8,6 +8,17 @@ RewriteEngine On
 RewriteBase /
 
 RewriteRule (^|/)\.(git|svn|hg)(/|$) - [F,NC,L]
+
+# Shared hosting can expose the project directory rather than public/ as its web root.
+RewriteCond %{DOCUMENT_ROOT}/public/assets/$1 -f
+RewriteRule ^assets/(.+)$ /public/assets/$1 [L]
+
+RewriteCond %{DOCUMENT_ROOT}/public/auth/google/login.php -f
+RewriteRule ^auth/google/login\.php$ /public/auth/google/login.php [L]
+
+RewriteCond %{DOCUMENT_ROOT}/public/sub/oreseed.html -f
+RewriteRule ^sub/oreseed\.html$ /public/sub/oreseed.html [L]
+
 RewriteRule ^index\.php$ - [L]
 
 RewriteCond %{REQUEST_FILENAME} !-f

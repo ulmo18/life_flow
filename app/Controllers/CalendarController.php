@@ -30,6 +30,10 @@ final class CalendarController
             $notificationSettings
         );
         $calendarMode = $this->calendarMode($_GET['mode'] ?? null);
+        $previousDay = (new \DateTimeImmutable($calendar['date']))->modify('-1 day')->format('Y-m-d');
+        $previousReport = (new \App\Models\RetrospectRepository())->findReport($userId, $previousDay);
+        $previousTry = ($previousReport['status'] ?? '') === 'submitted' ? trim((string) ($previousReport['tomorrow_plan'] ?? '')) : '';
+        $tryLines = preg_split('/\R/u', $previousTry, -1, PREG_SPLIT_NO_EMPTY) ?: [];
 
         $this->render('pages/calendar/index', [
             'title' => t('nav.schedule'),
@@ -37,6 +41,8 @@ final class CalendarController
             'anniversaries' => (new \App\Models\PersonalAnniversary())->forDate($userId, $calendar['date']),
             'dailyDateClass' => (new DailyDateAppearanceService())->getClass((string) $calendar['date']),
             'calendarMode' => $calendarMode,
+            'previousTryLines' => array_values(array_filter(array_map('trim', $tryLines))),
+            'previousReviewDate' => $previousDay,
             'headerGuidance' => $calendar['headerGuidance'] ?? null,
             'csrfToken' => Csrf::token(),
             'reminderMinuteOptions' => NotificationService::PLAN_LEAD_MINUTES,
@@ -370,7 +376,7 @@ final class CalendarController
             $this->redirectWithErrors($this->calendarPath($validation['data']['date'] ?? null, 'plan'), $validation['errors'] ?: ['general' => '계획 블록을 추가하지 못했습니다. 시간 충돌을 확인해 주세요.']);
         }
         if ($this->isJsonRequest()) $this->respondJson(['ok' => true, 'blockId' => $blockId]);
-        $_SESSION['flash_success'] = '계획 블록을 추가했습니다.';
+        $_SESSION['flash_success'] = '계획에 배치했어요';
         $this->redirect($this->calendarPath($validation['data']['date'], $_POST['calendar_mode'] ?? 'plan'));
     }
 

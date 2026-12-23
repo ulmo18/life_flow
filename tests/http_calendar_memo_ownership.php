@@ -56,6 +56,38 @@ try {
         $tokens[$name] = csrf($html);
     }
     $calendar = new App\Models\CalendarRepository();
+    [$status, $html] = request('/dashboard', $jars['owner']);
+    httpCheck($status === 200 && substr_count($html, 'dashboard-next-step') === 1, 'Dashboard shows one next action');
+    [$status] = request('/pinboard/capture', $jars['owner'], ['_csrf_token' => $tokens['owner'], 'content' => 'Live feedback fixture']);
+    httpCheck($status === 303, 'Capture fixture');
+    [$status, $html] = request('/pinboard?review=1', $jars['owner']);
+    httpCheck($status === 200 && preg_match('/rows\[(\d+)\]\[selected\]/', $html, $match) === 1, 'Pinboard review form');
+    [$status] = request('/pinboard/register', $jars['owner'], [
+        '_csrf_token' => $tokens['owner'],
+        'rows' => [$match[1] => ['type' => 'memo', 'text' => 'Edited fixture']],
+    ]);
+    httpCheck($status === 303, 'Unchecked review submission redirects');
+    [$status, $html] = request('/pinboard?review=1', $jars['owner']);
+    httpCheck($status === 200 && str_contains($html, 'Edited fixture')
+        && !preg_match('/\[selected\]"[^>]*\bchecked\b/', $html), 'Unchecked review preserves choice and draft');
+    [$status, $html] = request('/calendar?mode=actual', $jars['owner']);
+    httpCheck($status === 200 && str_contains($html, 'data-calendar-primary="actual"'), 'Actual record action rendered');
+    date_default_timezone_set('Asia/Seoul');
+    $today = date('Y-m-d');
+    $yesterday = (new DateTimeImmutable('yesterday'))->format('Y-m-d');
+    $publicationStarted = gmdate('Y-m-d H:i:s');
+    $retrospect = new App\Services\RetrospectService();
+    httpCheck($retrospect->publish($ids['owner'], $yesterday, [
+        'today_review' => 'Fixture', 'today_thoughts' => '', 'tomorrow_plan' => 'Selected Try fixture',
+    ]), 'Publish Try fixture');
+    $report = (new App\Models\RetrospectRepository())->findReport($ids['owner'], $yesterday);
+    httpCheck($report['submitted_at'] >= $publicationStarted && $report['submitted_at'] <= gmdate('Y-m-d H:i:s'), 'First publication is persisted in UTC');
+    [$status, $html] = request('/calendar?mode=plan&date=' . $today, $jars['owner']);
+    httpCheck($status === 200 && str_contains($html, 'data-calendar-try-line="Selected Try fixture"'), 'Previous Try can prefill To-do');
+    $todo = (new App\Services\TodoService())->create($ids['owner'], ['title' => 'Placement fixture', 'date' => $today]);
+    httpCheck($todo['ok'], 'Create unplaced To-do');
+    [$status, $html] = request('/todo?date=' . $today, $jars['owner']);
+    httpCheck($status === 200 && str_contains($html, 'place_item=' . $todo['item']['id']), 'Unplaced To-do links to its Schedule placement');
     $memoRepo = new App\Models\MemoRepository();
     $date = '2026-11-16';
     $event = $calendar->createActualEvent($ids['owner'], $date, 'private-http-' . $nonce, 'timed', 60, 66, null, null, 'private memo');

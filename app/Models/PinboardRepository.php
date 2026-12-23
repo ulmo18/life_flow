@@ -12,8 +12,8 @@ final class PinboardRepository
     public function capture(int $userId, string $content, string $timezone): void
     {
         Database::connection()->prepare(
-            'INSERT INTO pinboard_entries (user_id, content, captured_at, captured_timezone) VALUES (?, ?, CURRENT_TIMESTAMP, ?)'
-        )->execute([$userId, $content, $timezone]);
+            'INSERT INTO pinboard_entries (user_id, content, captured_at, captured_timezone) VALUES (?, ?, ?, ?)'
+        )->execute([$userId, $content, gmdate('Y-m-d H:i:s'), $timezone]);
     }
 
     public function pending(int $userId, int $page): array

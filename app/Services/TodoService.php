@@ -136,6 +136,7 @@ final class TodoService
                             'timeRange' => $actualMinutes === null ? '시간 미정' : $this->formatTime((int) $actual['start_index']) . '–' . $this->formatTime((int) $actual['end_index']),
                             'minutes' => $actualMinutes,
                             'differenceMinutes' => $actualMinutes === null ? null : $actualMinutes - $minutes,
+                            'startDifferenceMinutes' => $actualMinutes === null ? null : (int) ((new \DateTimeImmutable($date))->diff(new \DateTimeImmutable($actual['actual_date'] ?? $date))->format('%r%a')) * 1440 + ((int) $actual['start_index'] - (int) $block['start_index']) * 10,
                         ];
                     }
                     return [
@@ -407,7 +408,7 @@ final class TodoService
             if ($result === null) return ['ok' => false, 'message' => '사용할 수 있는 계획 블록을 찾을 수 없습니다.'];
             return [
                 'ok' => true,
-                'message' => '계획을 추가했습니다.',
+                'message' => '할 일을 추가했어요',
                 'item' => [
                     'id' => $result['itemId'],
                     'title' => (string) $result['item']['title'],
@@ -435,7 +436,7 @@ final class TodoService
 
         return [
             'ok' => true,
-            'message' => '계획을 추가했습니다.',
+            'message' => '할 일을 추가했어요',
             'item' => [
                 'id' => $itemId,
                 'title' => (string) $validation['data']['title'],

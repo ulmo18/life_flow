@@ -28,7 +28,7 @@ final class PinboardController
         $drafts = [];
         foreach ($entries as $entry) {
             $suggestion = $service->suggest($entry);
-            $drafts[(int) $entry['id']] = $suggestion + ['checked' => !empty($failed[(int) $entry['id']])];
+            $drafts[(int) $entry['id']] = $suggestion + ['checked' => true];
             if (isset($failed[(int) $entry['id']])) {
                 $drafts[(int) $entry['id']] = array_replace($drafts[(int) $entry['id']], $failed[(int) $entry['id']]);
             }
@@ -80,7 +80,11 @@ final class PinboardController
         $failed = [];
         $suggestions = [];
         foreach ($rows as $id => $row) {
-            if (!is_int($id) || $id < 1 || !is_array($row) || ($row['selected'] ?? '') !== '1') continue;
+            if (!is_int($id) || $id < 1 || !is_array($row)) continue;
+            if (($row['selected'] ?? '') !== '1') {
+                $failed[$id] = $this->reviewDraft($row, false);
+                continue;
+            }
             try {
                 $result = $service->register($this->userId(), $id, $row);
                 if ($result['saved']) {
@@ -95,10 +99,10 @@ final class PinboardController
                     }
                 }
             } catch (InvalidArgumentException $exception) {
-                $failed[$id] = $this->failedDraft($row, $exception->getMessage());
+                $failed[$id] = $this->reviewDraft($row, true, $exception->getMessage());
             } catch (Throwable $exception) {
                 error_log('[pinboard] register failed' . \App\Core\SecurityLog::exceptionDetails($exception));
-                $failed[$id] = $this->failedDraft($row, '저장에 실패했습니다. 다시 시도해 주세요.');
+                $failed[$id] = $this->reviewDraft($row, true, '저장에 실패했습니다. 다시 시도해 주세요.');
             }
         }
         $previousFailures = $_SESSION['pinboard_failed'] ?? [];
@@ -107,8 +111,9 @@ final class PinboardController
         }
         $_SESSION['pinboard_failed'] = array_slice($failed + $previousFailures, 0, 100, true);
         $_SESSION['pinboard_recurring'] = array_values(array_unique([...($_SESSION['pinboard_recurring'] ?? []), ...$suggestions]));
-        $_SESSION['pinboard_notice'] = $saved > 0 || $failed !== []
-            ? "등록 {$saved}개 · 확인 필요 " . count($failed) . '개'
+        $errorCount = count(array_filter($failed, static fn(array $draft): bool => isset($draft['error'])));
+        $_SESSION['pinboard_notice'] = $saved > 0 || $errorCount > 0
+            ? "등록 {$saved}개 · 확인 필요 {$errorCount}개"
             : '등록할 미분류 기록을 선택해 주세요.';
         $this->redirect('/pinboard?review=1&page=' . $page);
     }
@@ -127,9 +132,10 @@ final class PinboardController
         $this->redirect('/pinboard');
     }
 
-    private function failedDraft(array $row, string $error): array
+    private function reviewDraft(array $row, bool $checked, ?string $error = null): array
     {
-        $draft = ['checked' => true, 'error' => $error];
+        $draft = ['checked' => $checked];
+        if ($error !== null) $draft['error'] = $error;
         foreach (['type', 'text', 'date', 'start', 'end', 'repeats_yearly'] as $field) {
             if (is_string($row[$field] ?? null)) $draft[$field] = mb_substr($row[$field], 0, 1000);
         }

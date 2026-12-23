@@ -11,6 +11,10 @@ Read this file before changing calendar, toast, dashboard entry, or calendar dat
 
 ## Mobile workspace continuity
 
+- The selected timetable determines the main action: Plan placement for Plan, Actual recording for Actual. The split view uses the current date navigation mode. The same-date review link is secondary and the quick menu keeps supporting actions. An empty timetable adds guidance alongside the main action.
+- Plan placement can show lines from the previous day's published Try. Selecting a line prefills the existing To-do form for the date on screen, with confirmation before saving. The To-do list can open the planner with an unplaced item already selected.
+- Use “할 일을 추가했어요” for an untimed To-do and “계획에 배치했어요” for a timed placement.
+
 - Calendar modal sheets and the separate Plan-create sheet keep Tab/Shift+Tab inside visible controls. Shared confirmation/native date dialogs retain keyboard priority. Closing restores the visible source control, or the quick-menu toggle if the original action is now hidden. Escape closes separate Plan creation; the existing drag cancellation and internal selection-view back behavior remain unchanged.
 
 - Calendar's published-retrospect preview reuses the same newspaper body as the full report. Plan and Actual records appear in one combined section; Try-to-Actual linking is disabled and is not shown in either presentation.

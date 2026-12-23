@@ -2394,3 +2394,18 @@ body[data-theme='dark'] .calendar-actual-form .calendar-additional-records .cale
     background: var(--color-surface);
 }
 .calendar-anniversary-sheet::backdrop { background: rgb(0 0 0 / 35%); }
+
+.calendar-primary-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0; }
+.calendar-primary-actions .form-hint { flex-basis:100%; margin:0; }
+.calendar-page[data-primary-mode="actual"] [data-calendar-mode-hint="plan"],
+.calendar-page[data-primary-mode="plan"] [data-calendar-mode-hint="actual"] { display:none; }
+.calendar-primary-actions [data-calendar-primary="plan"] { display:none; }
+.calendar-page[data-primary-mode="plan"] .calendar-primary-actions [data-calendar-primary="plan"] { display:inline-flex; }
+.calendar-page[data-primary-mode="plan"] .calendar-primary-actions [data-calendar-primary="actual"],
+.calendar-page[data-primary-mode="actual"] .calendar-plan-start-guide,
+.calendar-page:not([data-calendar-work-mode="normal"]) .calendar-primary-actions { display:none; }
+.calendar-previous-try { padding:8px; overflow-wrap:anywhere; }
+@media (max-width:767px) {
+    .calendar-work-mode-controls { left:auto; right:64px; grid-template-columns:1fr; }
+    .calendar-work-mode-controls button { padding-inline:12px; }
+}

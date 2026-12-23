@@ -112,8 +112,8 @@ $selectedView = (string) ($selectedView ?? 'daily');
                 <?php endif; ?>
             </section>
             <section class="retrospect-daily-card">
-                <div class="retrospect-record-tabs" role="tablist" aria-label="하루 기록"><button type="button" role="tab" aria-selected="true" data-record-tab="routine">루틴 <b><?= e((string) count($retrospect['routineItems'])) ?></b></button><button type="button" role="tab" aria-selected="false" data-record-tab="schedule">일정 <b><?= e((string) count($retrospect['scheduleItems'])) ?></b></button><button type="button" role="tab" aria-selected="false" data-record-tab="memo">메모 <b><?= e((string) count($retrospect['memoItems'])) ?></b></button></div>
-                <div class="retrospect-tab-panel" role="tabpanel" data-record-panel="routine">
+                <div class="retrospect-record-tabs" role="tablist" aria-label="하루 기록"><button type="button" role="tab" aria-selected="true" data-record-tab="schedule">일정 <b><?= e((string) count($retrospect['scheduleItems'])) ?></b></button><button type="button" role="tab" aria-selected="false" data-record-tab="routine">루틴 <b><?= e((string) count($retrospect['routineItems'])) ?></b></button><button type="button" role="tab" aria-selected="false" data-record-tab="memo">메모 <b><?= e((string) count($retrospect['memoItems'])) ?></b></button></div>
+                <div class="retrospect-tab-panel" role="tabpanel" data-record-panel="routine" hidden>
                     <?php if (empty($retrospect['routineItems'])): ?><div class="retrospect-empty-action"><p>오늘 확인할 루틴이 없어요.</p><a class="btn btn-secondary" href="/manage/routines">루틴 만들기</a></div>
                     <?php else: ?>
                         <div class="retrospect-table-wrap">

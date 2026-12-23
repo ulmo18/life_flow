@@ -227,6 +227,12 @@ body[data-theme='dark'] .section {
 .daily-date-context .daily-context-icon { width:44px; min-width:44px; height:44px; }
 .daily-context-actions { display: none; align-items: center; }
 .daily-context-icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
+.site-header .site-brand { text-decoration:none; }
+.site-header.is-search-open .site-header-pinboard { display:none; }
+@media (max-width: 420px) {
+  .daily-date-context { flex-wrap:wrap; }
+  .daily-date-context > .daily-context-actions { margin-left:auto; }
+}
 .daily-context-menu { align-content: center; gap: 4px; }
 .daily-context-menu span { width: 19px; height: 2px; border-radius: 999px; background: currentColor; }
 
@@ -803,7 +809,7 @@ body[data-theme='dark'] .aside-nav-group {
   border-radius: 999px;
   color: var(--color-text-muted);
   text-decoration: none;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
 

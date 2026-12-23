@@ -72,8 +72,9 @@ if ($showAppChrome) {
     <header class="site-header<?= $showAppChrome && $isDailyPrimaryPage ? ' is-daily-primary-header' : '' ?><?= $showAppChrome && $isCompactMenuHeader ? ' is-compact-menu-header' : '' ?><?= $showAppChrome && !empty($headerBackToSettings) ? ' has-settings-back' : '' ?>" data-site-header>
         <div class="site-header-inner">
             <?php if ($showAppChrome && !empty($headerBackToSettings)): ?><a class="header-settings-back" href="/settings" aria-label="<?= e(t('settings.back')) ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></a><?php endif; ?>
-            <?php if ($showAppChrome && $isRoutineManageActive): ?><?php require __DIR__ . '/../components/routine-month-navigation.php'; ?><?php elseif ($showAppChrome): ?><div class="site-brand"><?= e($headerContextLabel) ?></div><?php else: ?><h1 class="site-brand"><a href="/dashboard">LifeFlow</a></h1><?php endif; ?>
+            <?php if ($showAppChrome && $isRoutineManageActive): ?><?php require __DIR__ . '/../components/routine-month-navigation.php'; ?><?php elseif ($showAppChrome): ?><a class="site-brand" href="/dashboard"><?= e($headerContextLabel) ?></a><?php else: ?><h1 class="site-brand"><a href="/dashboard">LifeFlow</a></h1><?php endif; ?>
             <?php if ($showAppChrome): ?>
+                <a class="site-header-pinboard btn btn-ghost" href="/pinboard">핀보드</a>
                 <?php if (is_array($headerGuidance ?? null) && !empty($headerGuidance['message'])): ?>
                     <div class="site-header-guidance">
                         <?php if (($headerGuidance['kind'] ?? '') === 'retrospect' && !empty($headerGuidance['href'])): ?>

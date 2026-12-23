@@ -1,5 +1,7 @@
 # Common Layout
 
+The shared page title links to the Dashboard, with a Pinboard action alongside it. Mobile daily headers expose both actions next to the date tools. Daily bottom-navigation labels use 12px. The tab destinations remain as listed in the menu overview pending the next round of feedback.
+
 Frontend changes follow `docs/design-system-contract.md`. To-do Add owns the canonical sheet shell; `ui-choice-button`, `ui-delay-button` and `ui-disclosure` own selection, hold-action presentation and the Actual memo/life-record chevron. Calendar Plan/Actual create/edit reuse these classes. Avoid introducing page-specific alternatives for those roles. Reminder save spans its available width.
 
 Actual time controls reuse `_actual-time-range.php` in create/edit: visible start/end labels, equal-width time controls backed by native selects, clock icons and a live duration badge. Tag add belongs to the tag heading. Optional records use divider rows rather than cards; Actual edit places lower-emphasis Delete and Save in a fixed 1:4 footer with the same hold mechanism. Regular-weight labels and consistent section edges align its fields. Grid disclosure chevrons are centered in their reserved column so rotation does not create internal horizontal scrollbars.

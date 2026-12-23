@@ -26,7 +26,7 @@
                 <p class="pinboard-original"><?= e($entry['content']) ?></p>
                 <small>입력 <?= e($draft['capturedLabel']) ?></small>
                 <?php if ($review): ?>
-                    <label><input type="checkbox" name="<?= $field ?>[selected]" value="1" <?= empty($draft['error']) || $draft['checked'] ? 'checked' : '' ?>> 등록 선택</label>
+                    <label><input type="checkbox" name="<?= $field ?>[selected]" value="1" <?= $draft['checked'] ? 'checked' : '' ?>> 등록 선택</label>
                     <label>분류<select class="input" name="<?= $field ?>[type]" data-pinboard-type>
                         <?php foreach ($types as $value => $label): ?><option value="<?= e($value) ?>" <?= $draft['type'] === $value ? 'selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?>
                     </select></label>

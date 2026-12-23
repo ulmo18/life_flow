@@ -20,6 +20,7 @@ $formatMinutes = static function (int $minutes): string {
         <span><small>루틴 달성</small><b><?= e((string) $summary['routineAchievementRate']) ?>%</b></span>
         <span><small>연결 실행</small><b><?= e((string) $summary['linkedActualTimeLabel']) ?></b></span>
     </section>
+    <p class="form-hint">계획 달성률은 실제 일정이 연결되고 완료 상태인 계획을 기준으로 계산해요.</p>
     <?php if ((int) $composition['total'] > 0): ?>
         <section class="report-composition" aria-label="기록 비중">
             <div><i class="is-routine" style="--share:<?= e((string) $composition['routine']) ?>%"></i><i class="is-plan" style="--share:<?= e((string) $composition['plan']) ?>%"></i><i class="is-actual" style="--share:<?= e((string) $composition['actual']) ?>%"></i><i class="is-memo" style="--share:<?= e((string) $composition['memo']) ?>%"></i></div>

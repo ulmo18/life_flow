@@ -7,9 +7,9 @@
         <input class="input" id="pinboardCapture" name="content" maxlength="1000" required autocomplete="off" value="<?= e($captureFlash['text']) ?>" <?= $captureFlash['notice'] !== '' || $captureFlash['error'] !== '' ? 'autofocus' : '' ?>>
         <div class="ui-panel-actions">
             <?php if ($quickReturn === 'dashboard'): ?><a class="btn btn-ghost" href="/pinboard">핀보드 열기</a><?php endif; ?>
-            <button class="btn btn-primary" type="submit">기록 저장</button>
+            <button class="btn btn-<?= $quickReturn === 'dashboard' ? 'secondary' : 'primary' ?>" type="submit">핀보드에 저장</button>
         </div>
         <?php if ($captureFlash['error'] !== ''): ?><p class="field-error" role="alert"><?= e($captureFlash['error']) ?></p><?php endif; ?>
-        <?php if ($captureFlash['notice'] !== ''): ?><p role="status"><?= e($captureFlash['notice']) ?></p><?php endif; ?>
+        <?php if ($captureFlash['notice'] !== ''): ?><p role="status"><?= e($captureFlash['notice']) ?> <a href="/pinboard?review=1">분류하기</a></p><?php endif; ?>
     </form>
 </section>

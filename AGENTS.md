@@ -112,19 +112,14 @@ MVC principles must be strictly followed.
 
 ## Git / PR Rules
 
-- Use feature branches:
-  - feat/*
-  - fix/*
-  - refactor/*
-
-- Never commit directly to main
+- Work directly on `main` unless the user requests a separate branch or pull request.
+- Before pushing, check the diff and run relevant tests. Pushing `main` deploys to Cafe24, so verify the deployment after the push.
 - Use clear commit messages:
   - feat:
   - fix:
   - refactor:
 
-- Always create PR before merge
-- Keep PRs small and focused
+- Keep commits small and focused.
 
 ---
 

@@ -807,7 +807,7 @@ final class RetrospectRepository
                         :plan_total_count, :plan_linked_count, :plan_unlinked_count, :plan_achievement_rate,
                         :routine_total_count, :routine_done_count, :routine_achievement_rate,
                         :linked_actual_minutes, :linked_actual_count,
-                        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+                        :submitted_at, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
                     )
                     ON DUPLICATE KEY UPDATE
                         status = VALUES(status),
@@ -823,7 +823,7 @@ final class RetrospectRepository
                         routine_achievement_rate = VALUES(routine_achievement_rate),
                         linked_actual_minutes = VALUES(linked_actual_minutes),
                         linked_actual_count = VALUES(linked_actual_count),
-                        submitted_at = COALESCE(submitted_at, CURRENT_TIMESTAMP),
+                        submitted_at = COALESCE(submitted_at, VALUES(submitted_at)),
                         updated_at = CURRENT_TIMESTAMP';
         } else {
             $sql = 'INSERT INTO retrospect_reports (
@@ -839,7 +839,7 @@ final class RetrospectRepository
                         :plan_total_count, :plan_linked_count, :plan_unlinked_count, :plan_achievement_rate,
                         :routine_total_count, :routine_done_count, :routine_achievement_rate,
                         :linked_actual_minutes, :linked_actual_count,
-                        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+                        :submitted_at, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
                     )
                     ON CONFLICT(user_id, report_date) DO UPDATE SET
                         status = excluded.status,
@@ -855,7 +855,7 @@ final class RetrospectRepository
                         routine_achievement_rate = excluded.routine_achievement_rate,
                         linked_actual_minutes = excluded.linked_actual_minutes,
                         linked_actual_count = excluded.linked_actual_count,
-                        submitted_at = COALESCE(retrospect_reports.submitted_at, CURRENT_TIMESTAMP),
+                        submitted_at = COALESCE(retrospect_reports.submitted_at, excluded.submitted_at),
                         updated_at = CURRENT_TIMESTAMP';
         }
 
@@ -864,6 +864,7 @@ final class RetrospectRepository
             'user_id' => $userId,
             'report_date' => $date,
             'status' => 'submitted',
+            'submitted_at' => gmdate('Y-m-d H:i:s'),
             'today_review' => $texts['today_review'],
             'today_thoughts' => $texts['today_thoughts'],
             'tomorrow_plan' => $texts['tomorrow_plan'],

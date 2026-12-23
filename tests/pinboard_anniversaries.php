@@ -38,6 +38,15 @@ checkFeature($anniversaries->forDate($owner, '2028-02-29') === [], 'Owner can de
 
 $repo = new App\Models\PinboardRepository();
 $service = new App\Services\PinboardService();
+$originalZone = date_default_timezone_get();
+date_default_timezone_set('Asia/Seoul');
+$beforeCapture = gmdate('Y-m-d H:i:s');
+$repo->capture($owner, 'UTC 검증', 'Asia/Seoul');
+$captured = $repo->pending($owner, 1)[0];
+checkFeature($captured['captured_at'] >= $beforeCapture && $captured['captured_at'] <= gmdate('Y-m-d H:i:s'), 'Capture persists UTC');
+checkFeature($service->suggest($captured)['capturedLabel'] === (new DateTimeImmutable($captured['captured_at'], new DateTimeZone('UTC')))->setTimezone(new DateTimeZone('Asia/Seoul'))->format('Y-m-d H:i:s'), 'Capture converts to Seoul time once');
+checkFeature($service->register($owner, (int) $captured['id'], ['type' => 'memo', 'text' => 'UTC 검증'])['saved'], 'Consume UTC test capture');
+date_default_timezone_set($originalZone);
 $draft = $service->suggest(['content' => '매년 2028년 2월 29일 우리 기념일', 'captured_at' => '2026-12-23 01:00:00', 'captured_timezone' => 'Asia/Seoul']);
 checkFeature($draft['type'] === 'anniversary' && $draft['date'] === '2028-02-29' && $draft['repeats_yearly'] === '1', 'Anniversary suggestion with leap date and repetition');
 $repo->capture($owner, $draft['text'], 'Asia/Seoul');

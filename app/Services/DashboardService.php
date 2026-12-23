@@ -34,6 +34,8 @@ final class DashboardService
         $nearest = $this->nearestEvent($events, ((int) $now->format('H') * 60 + (int) $now->format('i')) * 60 + (int) $now->format('s'));
         return [
             'date' => $date,
+            'planCount' => count(array_filter($events, static fn(array $event): bool => $event['kind'] === 'plan')),
+            'actualCount' => count(array_filter($events, static fn(array $event): bool => $event['kind'] === 'actual')),
             'retrospect' => ['state' => $report === null ? 'empty' : ($report['status'] === 'submitted' ? 'submitted' : 'draft')],
             'routine' => ['total' => count($routines), 'done' => count(array_filter($routines, static fn(array $row): bool => $row['state'] !== null && (int) $row['state'] === 1))],
             'todo' => ['total' => count($todo['items']), 'done' => count($todo['completedItems'])],

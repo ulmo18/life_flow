@@ -673,6 +673,7 @@
   function setCalendarView(view) {
     calendarView = ['plan', 'actual'].includes(view) ? view : 'both';
     page.dataset.calendarView = calendarView;
+    page.dataset.primaryMode = calendarView === 'both' ? calendarMode : calendarView;
     document.querySelectorAll('[data-calendar-view]').forEach(button => {
       button.setAttribute('aria-pressed', String(button.dataset.calendarView === calendarView));
     });
@@ -833,6 +834,7 @@
   function setCalendarMode(mode, syncUrl = false, focusCurrentTime = false) {
     calendarMode = mode === 'plan' ? 'plan' : 'actual';
     page.dataset.calendarMode = calendarMode;
+    page.dataset.primaryMode = calendarView === 'both' ? calendarMode : calendarView;
     const dateMode = page.querySelector('.daily-date-picker input[name="mode"]');
     if (dateMode) dateMode.value = calendarMode;
     document.querySelectorAll('[data-calendar-mode]').forEach(button => {
@@ -1727,7 +1729,7 @@
         source.classList.remove('is-selected');
         source.querySelector('[data-plan-block-source-select]')?.setAttribute('aria-pressed', 'false');
       }
-      showCalendarToast('계획 블록을 배치했습니다.');
+      showCalendarToast('계획에 배치했어요');
     } catch (error) {
       showCalendarToast(error.message || '계획 블록을 추가하지 못했습니다.');
     } finally {
@@ -2507,6 +2509,10 @@
     const form = calendarTodoCreateLayer.querySelector('[data-calendar-plan-create-form]');
     const rangeLabel = form?.querySelector('[data-calendar-create-range]');
     if (rangeLabel) { rangeLabel.hidden = !range; rangeLabel.textContent = range ? `${formatGridTime(range.start)} ~ ${formatGridTime(range.end)}` : ''; }
+    const heading = document.getElementById('calendarTodoCreateTitle');
+    const submit = form?.querySelector('button[type="submit"]');
+    if (heading) heading.textContent = range ? '계획 추가' : '할 일 추가';
+    if (submit) submit.textContent = range ? '계획에 배치' : '할 일 추가';
     const hint = form?.querySelector('input[name="schedule_type"] + .muted');
     if (hint) hint.hidden = Boolean(range);
     calendarTodoCreateLayer.hidden = false;
@@ -2514,6 +2520,11 @@
     window.setTimeout(() => document.getElementById('calendarTodoCreateInputTitle')?.focus(), 0);
   }
   document.querySelectorAll('[data-calendar-todo-create-open]').forEach(button => button.addEventListener('click', () => openCalendarPlanCreate()));
+  document.querySelectorAll('[data-calendar-try-line]').forEach(button => button.addEventListener('click', () => {
+    openCalendarPlanCreate();
+    const title = document.getElementById('calendarTodoCreateInputTitle');
+    if (title) title.value = button.dataset.calendarTryLine;
+  }));
   function closeCalendarPlanCreate() {
     if (!calendarTodoCreateLayer) return;
     calendarTodoCreateLayer.hidden = true;
@@ -2583,7 +2594,7 @@
       calendarTodoCreateLayer.hidden = true;
       document.body.classList.remove('is-menu-open');
       planCreateRange = null;
-      showCalendarToast(range ? '계획과 할 일이 추가되었습니다.' : '할 일이 추가되었습니다.');
+      showCalendarToast(range ? '계획에 배치했어요' : '할 일을 추가했어요');
     } catch (error) {
       showCalendarToast(error.message || '계획을 추가하지 못했습니다.');
     } finally {
@@ -2818,6 +2829,14 @@
   // Both grids now belong to one document scroll context. Preserve the server
   // selected tab so mobile layout and URL mode do not jump on page load.
   setCalendarMode(page.dataset.calendarMode || 'actual');
+  const requestedPlanItem = new URL(window.location.href).searchParams.get('place_item');
+  if (requestedPlanItem && /^\d+$/.test(requestedPlanItem)) {
+    const source = document.querySelector(`[data-plan-block-source][data-plan-item-id="${requestedPlanItem}"] [data-plan-block-source-select]`);
+    if (source) {
+      setCalendarWorkMode('plan-placement');
+      if (source.getAttribute('aria-pressed') !== 'true') source.click();
+    }
+  }
 
   document.getElementById('calendarPlanItemDeleteForm')?.addEventListener('submit', async event => {
     const deleteForm = event.currentTarget;

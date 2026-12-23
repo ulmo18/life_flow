@@ -46,4 +46,8 @@ HTTPS 요청의 세션 및 로그인 유지 쿠키에는 Secure가 적용된다.
 
 ## Google 계정 연결
 
+Cafe24 웹 루트가 프로젝트가 배포된 `/www`인 경우 루트 `.htaccess`가 `/assets/…`와 `/auth/google/login.php`를 `public/`의 해당 파일로 내부 연결한다. 웹 루트가 `public/`인 환경에서는 파일이 기존 공개 주소에서 직접 제공된다. 배포 후 `/assets/css/app.css`의 HTTP 200 및 CSS 응답과 Google 로그인 시작 주소의 리디렉션을 확인한다.
+
+운영 서버의 `/www/.env`에 `GOOGLE_REDIRECT_URI=https://ulmo.kr/auth/google/callback`을 설정하고 Google Cloud OAuth 클라이언트의 승인된 리디렉션 URI에 같은 주소를 등록한다. FTP 워크플로는 `.env`를 배포에서 제외하므로 로컬 개발 설정과 운영 설정을 각각 관리한다.
+
 이미 연결된 Google 계정은 provider 사용자 ID로 로그인한다. 새 Google 계정의 이메일이 기존 계정과 같더라도 자동으로 연결하거나 로그인하지 않으며, 기존 로그인 방법을 안내한다. 기존 계정에 Google 로그인을 명시적으로 연결하는 기능은 아직 제공하지 않는다. 과거 자동 연결을 일괄 해제하지 않으므로 기존 연결의 신뢰성을 별도로 점검해야 한다. `tests/google_account_linking.php`는 콜백 의존성을 대체해 동일 이메일·비활성·신규·기존 연결 분기를 확인하며 실제 Google 인증은 확인하지 않는다.

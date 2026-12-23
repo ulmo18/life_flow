@@ -19,6 +19,7 @@ $renderTodoItems = static function (array $items) use ($canEdit, $planStatuses, 
                     <span class="todo-importance" aria-label="중요도 <?= e((string) $item['importance']) ?>"><?= e((string) $item['importance']) ?></span>
                     <?php if ($canEdit && empty($item['sourceUnavailable'])): ?>
                     <button type="button" class="todo-title-button" data-todo-edit-open data-item-id="<?= e((string) $item['id']) ?>" data-title="<?= e((string) $item['title']) ?>" data-importance="<?= e((string) $item['importance']) ?>" data-goal-id="<?= $item['goalId'] === null ? '' : e((string) $item['goalId']) ?>" aria-label="<?= e($item['title']) ?><?= $item['goalId'] !== null ? ', 목표 연결됨' : '' ?> 할 일 수정"><span class="todo-title-content"><span class="todo-title-text <?= !empty($item['isLongDuration']) ? 'duration-highlight' : '' ?>"><?= e((string) $item['title']) ?></span><?= $item['goalId'] !== null ? $goalFlag : '' ?></span></button>
+                    <?php if (empty($item['planBlocks']) && $item['startIndex'] === null && !$item['isCompleted'] && $item['todoStatus'] !== 'cancelled'): ?><a class="todo-place-link" href="/calendar?date=<?= e($todo['date']) ?>&amp;mode=plan&amp;place_item=<?= (int) $item['id'] ?>">시간 정하기</a><?php endif; ?>
                     <?php else: ?><strong class="todo-title-content"><span class="todo-title-text <?= !empty($item['isLongDuration']) ? 'duration-highlight' : '' ?>"><?= e((string) $item['title']) ?></span><?php if ($item['goalId'] !== null): ?><?= $goalFlag ?><span class="sr-only">목표 연결됨</span><?php endif; ?></strong><?php endif; ?>
                     <?php if (!empty($item['isLongDuration'])): ?><span class="sr-only">1시간 초과 계획</span><?php endif; ?>
                 </div>
@@ -35,8 +36,8 @@ $renderTodoItems = static function (array $items) use ($canEdit, $planStatuses, 
                         <?php if ($block['actuals'] === []): ?><div class="todo-tree-actual todo-tree-empty">실제 기록 없음</div>
                         <?php else: ?><ul class="todo-tree-actuals">
                             <?php foreach ($block['actuals'] as $actual): ?>
-                            <?php $difference = $actual['differenceMinutes']; $differenceText = $difference > 0 ? '+' . $difference : (string) $difference; $differenceLabel = $difference > 0 ? '계획보다 ' . $difference . '분 많음' : ($difference < 0 ? '계획보다 ' . abs($difference) . '분 적음' : '계획과 같음'); ?>
-                            <li class="todo-tree-actual"><strong>실제</strong> <span class="todo-actual-time"><?php if ($actual['date'] !== null): ?><span title="<?= e($actual['date']) ?>"><?= e(substr($actual['date'], 5)) ?> </span><?php endif; ?><?= e($actual['timeRange']) ?><?= $actual['minutes'] !== null ? ' (' . $actual['minutes'] . '분)' : '' ?></span> <?php if ($difference !== null): ?><span class="todo-time-difference <?= $difference < 0 ? 'is-negative' : ($difference > 0 ? 'is-positive' : '') ?>" aria-label="<?= e($differenceLabel) ?>"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> <?= e($differenceText) ?>분</span><?php endif; ?><?php if ($actual['title'] !== $block['title']): ?> <span class="todo-actual-title" title="<?= e($actual['title']) ?>"><?= e($actual['title']) ?></span><?php endif; ?></li>
+                            <?php $difference = $actual['differenceMinutes']; $differenceText = $difference > 0 ? '+' . $difference : (string) $difference; $differenceLabel = (isset($actual['startDifferenceMinutes']) ? '시작 ' . sprintf('%+d', $actual['startDifferenceMinutes']) . '분, ' : '') . '소요 차이 ' . $differenceText . '분'; ?>
+                            <li class="todo-tree-actual"><strong>실제</strong> <span class="todo-actual-time"><?php if ($actual['date'] !== null): ?><span title="<?= e($actual['date']) ?>"><?= e(substr($actual['date'], 5)) ?> </span><?php endif; ?><?= e($actual['timeRange']) ?><?= $actual['minutes'] !== null ? ' (' . $actual['minutes'] . '분)' : '' ?></span> <?php if ($difference !== null): ?><span class="todo-time-difference <?= $difference < 0 ? 'is-negative' : ($difference > 0 ? 'is-positive' : '') ?>" aria-label="<?= e($differenceLabel) ?>"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> <?php if (isset($actual['startDifferenceMinutes'])): ?>시작 <?= e(sprintf('%+d', $actual['startDifferenceMinutes'])) ?>분 / <?php endif; ?>소요 <?= e($differenceText) ?>분</span><?php endif; ?><?php if ($actual['title'] !== $block['title']): ?> <span class="todo-actual-title" title="<?= e($actual['title']) ?>"><?= e($actual['title']) ?></span><?php endif; ?></li>
                             <?php endforeach; ?>
                         </ul><?php endif; ?>
                     </li>
@@ -77,7 +78,7 @@ $renderTodoItems = static function (array $items) use ($canEdit, $planStatuses, 
             <button type="button" data-todo-sort="status" aria-pressed="false">상태순</button>
         </div>
         <div class="todo-table-wrap ui-list-surface">
-        <?php if ($activityItems === []): ?><p class="todo-group-empty ui-list-empty">등록한 할 일이 없어요.</p>
+        <?php if ($activityItems === []): ?><div class="todo-group-empty ui-list-empty"><p>등록한 할 일이 없어요.</p><?php if ($canEdit): ?><button class="btn btn-primary" type="button" data-todo-create-open>첫 할 일 추가</button><?php else: ?><a class="btn btn-secondary" href="/todo?date=<?= e($todayDate) ?>">오늘 할 일 보기</a><?php endif; ?></div>
         <?php else: ?><table class="todo-table ui-list-table"><caption class="sr-only">할 일 목록</caption><thead><tr><th scope="col">할 일</th><th scope="col" class="todo-status-cell">상태</th></tr></thead><tbody data-todo-sort-list><?php $renderTodoItems($activityItems); ?></tbody></table><?php endif; ?>
         </div>
     </section>
@@ -119,7 +120,7 @@ $renderTodoItems = static function (array $items) use ($canEdit, $planStatuses, 
 
 </main>
 
-<button class="btn btn-primary daily-floating-action" type="button" data-todo-create-open data-todo-add-tab="items" <?= $isRecurringTab ? 'hidden' : '' ?>>할 일 추가</button>
+<?php if ($activityItems !== []): ?><button class="btn btn-primary daily-floating-action" type="button" data-todo-create-open data-todo-add-tab="items" <?= $isRecurringTab ? 'hidden' : '' ?>>할 일 추가</button><?php endif; ?>
 <button class="btn btn-primary daily-floating-action" type="button" data-todo-recurring-open data-todo-add-tab="recurring" <?= !$isRecurringTab ? 'hidden' : '' ?>>반복 할 일 추가</button>
 
 <?php if ($isToday && !empty($todo['carryovers'])): ?>
