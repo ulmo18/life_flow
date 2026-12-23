@@ -113,6 +113,7 @@ MVC principles must be strictly followed.
 ## Git / PR Rules
 
 - Work directly on `main` unless the user requests a separate branch or pull request.
+- Keep changes local by default. Only push when the user explicitly requests a push for the current work. Authorization to edit, test, or commit does not authorize a push.
 - Before pushing, check the diff and run relevant tests. Pushing `main` deploys to Cafe24, so verify the deployment after the push.
 - Use clear commit messages:
   - feat:
