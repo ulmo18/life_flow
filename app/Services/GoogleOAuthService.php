@@ -42,20 +42,34 @@ final class GoogleOAuthService
 
     public function fetchUserByCode(string $code): ?array
     {
-        $tokenResponse = $this->postForm('https://oauth2.googleapis.com/token', [
-            'code' => $code,
-            'client_id' => $this->config['client_id'],
-            'client_secret' => $this->config['client_secret'],
-            'redirect_uri' => $this->config['redirect_uri'],
-            'grant_type' => 'authorization_code',
-        ]);
-
-        if (!isset($tokenResponse['access_token']) || !is_string($tokenResponse['access_token'])) {
+        if (!function_exists('curl_init')) {
+            error_log('[google_oauth] PHP cURL unavailable');
             return null;
         }
 
-        $userInfo = $this->getJson('https://openidconnect.googleapis.com/v1/userinfo', [
-            'Authorization: Bearer ' . $tokenResponse['access_token'],
+        $tokenResponse = $this->requestJson('token', 'https://oauth2.googleapis.com/token', [
+            CURLOPT_POST => true,
+            CURLOPT_HTTPHEADER => ['Accept: application/json', 'Content-Type: application/x-www-form-urlencoded'],
+            CURLOPT_POSTFIELDS => http_build_query([
+                'code' => $code,
+                'client_id' => $this->config['client_id'],
+                'client_secret' => $this->config['client_secret'],
+                'redirect_uri' => $this->config['redirect_uri'],
+                'grant_type' => 'authorization_code',
+            ]),
+        ]);
+
+        if ($tokenResponse === null) {
+            return null;
+        }
+
+        if (!is_string($tokenResponse['access_token'] ?? null) || $tokenResponse['access_token'] === '') {
+            error_log('[google_oauth] token response missing access token');
+            return null;
+        }
+
+        $userInfo = $this->requestJson('userinfo', 'https://openidconnect.googleapis.com/v1/userinfo', [
+            CURLOPT_HTTPHEADER => ['Accept: application/json', 'Authorization: Bearer ' . $tokenResponse['access_token']],
         ]);
 
         if (!is_array($userInfo)) {
@@ -70,58 +84,41 @@ final class GoogleOAuthService
         ];
     }
 
-    private function postForm(string $url, array $data): ?array
+    private function requestJson(string $endpoint, string $url, array $options): ?array
     {
-        $context = stream_context_create([
-            'http' => [
-                'method' => 'POST',
-                'header' => "Content-Type: application/x-www-form-urlencoded\r\n",
-                'content' => http_build_query($data),
-                'timeout' => 10,
-                'ignore_errors' => true,
-            ],
-        ]);
+        $handle = curl_init($url);
+        if ($handle === false || !curl_setopt_array($handle, $options + [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_TIMEOUT => 10,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+        ])) {
+            error_log("[google_oauth] {$endpoint} endpoint cURL setup failed");
+            return null;
+        }
 
-        $response = @file_get_contents($url, false, $context);
+        $response = curl_exec($handle);
         if (!is_string($response)) {
-            error_log('[google_oauth] userinfo endpoint request failed');
+            $errorNumber = curl_errno($handle);
+            error_log("[google_oauth] {$endpoint} endpoint cURL error {$errorNumber}");
             return null;
         }
 
+        $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
         $decoded = json_decode($response, true);
-        if (!is_array($decoded)) {
-            error_log('[google_oauth] userinfo endpoint returned non-json response');
+        if ($status < 200 || $status >= 300) {
+            $error = $decoded['error'] ?? null;
+            $knownErrors = ['invalid_client', 'invalid_grant', 'invalid_request', 'invalid_token',
+                'redirect_uri_mismatch', 'insufficient_scope', 'unauthorized_client'];
+            $detail = in_array($error, $knownErrors, true) ? " ({$error})" : '';
+            error_log("[google_oauth] {$endpoint} endpoint HTTP {$status}{$detail}");
             return null;
         }
 
-        return $decoded;
-    }
-
-    private function getJson(string $url, array $headers = []): ?array
-    {
-        $header = "Accept: application/json\r\n";
-        if ($headers !== []) {
-            $header .= implode("\r\n", $headers) . "\r\n";
-        }
-
-        $context = stream_context_create([
-            'http' => [
-                'method' => 'GET',
-                'header' => $header,
-                'timeout' => 10,
-                'ignore_errors' => true,
-            ],
-        ]);
-
-        $response = @file_get_contents($url, false, $context);
-        if (!is_string($response)) {
-            error_log('[google_oauth] token endpoint request failed');
-            return null;
-        }
-
-        $decoded = json_decode($response, true);
         if (!is_array($decoded)) {
-            error_log('[google_oauth] token endpoint returned non-json response');
+            error_log("[google_oauth] {$endpoint} endpoint returned invalid JSON");
             return null;
         }
 

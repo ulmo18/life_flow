@@ -50,4 +50,8 @@ Cafe24 웹 루트가 프로젝트가 배포된 `/www`인 경우 루트 `.htacces
 
 운영 서버의 `/www/.env`에 `GOOGLE_REDIRECT_URI=https://ulmo.kr/auth/google/callback`을 설정하고 Google Cloud OAuth 클라이언트의 승인된 리디렉션 URI에 같은 주소를 등록한다. FTP 워크플로는 `.env`를 배포에서 제외하므로 로컬 개발 설정과 운영 설정을 각각 관리한다.
 
+Google 토큰 교환과 사용자 정보 조회에는 웹 PHP의 cURL 확장을 사용한다. Cafe24에서 기본적으로 꺼져 있는 `allow_url_fopen` 설정은 그대로 둔다. 배포 후 새 브라우저 세션에서 Google 로그인을 시작해 계정 선택 후 하루흐름으로 돌아와 로그인이 완료되는지 확인한다. [카페24 웹호스팅 설정 안내](https://help.cafe24.com/faq/web-hosting/introduce/setup-management/php_allow_url_fopen_setting_change)
+
+`Google 사용자 정보를 가져오지 못했습니다.`가 표시되면 앱의 `storage/logs/php-error.log`에서 같은 시각의 `[google_oauth]` 줄을 확인한다. `PHP cURL unavailable`이면 운영 웹 PHP의 cURL 확장을 확인한다. `token endpoint` 또는 `userinfo endpoint`의 `cURL error`는 숫자 코드로 연결이나 인증서 문제를 확인한다. `token endpoint HTTP 401 (invalid_client)` 등 클라이언트 오류는 운영 클라이언트 ID와 시크릿이 같은 OAuth 클라이언트에 속하는지 확인한다. `invalid_grant`는 새 로그인 시도에서도 반복되는지와 콜백 주소가 일치하는지 확인한다. 로그인 코드, 토큰, 시크릿, 응답 본문은 기록하지 않는다.
+
 이미 연결된 Google 계정은 provider 사용자 ID로 로그인한다. 새 Google 계정의 이메일이 기존 계정과 같더라도 자동으로 연결하거나 로그인하지 않으며, 기존 로그인 방법을 안내한다. 기존 계정에 Google 로그인을 명시적으로 연결하는 기능은 아직 제공하지 않는다. 과거 자동 연결을 일괄 해제하지 않으므로 기존 연결의 신뢰성을 별도로 점검해야 한다. `tests/google_account_linking.php`는 콜백 의존성을 대체해 동일 이메일·비활성·신규·기존 연결 분기를 확인하며 실제 Google 인증은 확인하지 않는다.
