@@ -343,6 +343,8 @@ final class AuthController
         $config = require __DIR__ . '/../../config/app.php';
         $this->render('pages/dashboard', [
             'dashboardApps' => $config['dashboard_apps'] ?? [],
+            'captureFlash' => PinboardController::takeCaptureFlash(),
+            'csrfToken' => Csrf::token(),
             'dashboard' => (new \App\Services\DashboardService())->getData((int) ($_SESSION['user_id'] ?? 0)),
             'pageStyles' => ['/assets/css/pages/dashboard.css?v=' . filemtime(dirname(__DIR__, 2) . '/public/assets/css/pages/dashboard.css')],
         ]);

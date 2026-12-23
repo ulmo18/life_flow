@@ -1,0 +1,8 @@
+.pinboard-page { max-width: 740px; margin-inline: auto; }
+.pinboard-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pinboard-entry { display: grid; gap: 8px; padding-block: 12px; border-bottom: 1px solid var(--border); }
+.pinboard-entry > label:first-of-type { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.pinboard-original { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pinboard-time { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.pinboard-time[hidden], [data-pinboard-anniversary][hidden] { display: none; }
+.pinboard-time p { grid-column: 1 / -1; }

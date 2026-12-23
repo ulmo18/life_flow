@@ -11,6 +11,8 @@ Reminder controls start collapsed; opening shows either global states with a Set
 ## Purpose
 This document describes the intended roles of the main LifeFlow menus before feature work begins.
 
+The dashboard captures quick notes into Pinboard for later classification. Personal anniversaries appear above the Schedule timetable. See [the feature notes and future all-day item design](design/pinboard-all-day-anniversaries.md).
+
 Read this file before changing menu behavior, menu navigation, calendar presentation of plan/routine data, or retrospective reporting flows.
 
 ## Navigation
