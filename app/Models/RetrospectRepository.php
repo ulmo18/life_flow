@@ -11,6 +11,8 @@ use Throwable;
 final class RetrospectRepository
 {
     private PDO $db;
+    private ?bool $routineTodosAvailable = null;
+    private ?bool $routineSnapshotAvailable = null;
     private ?bool $dailyPlanBlocksSupported = null;
     private ?bool $actualBlockSnapshotSupported = null;
 
@@ -45,6 +47,19 @@ final class RetrospectRepository
         }
         $column = $this->db->query("SHOW COLUMNS FROM retrospect_report_actual_items LIKE 'daily_plan_block_id_snapshot'");
         return $this->actualBlockSnapshotSupported = $column !== false && $column->fetchColumn() !== false;
+    }
+
+    private function supportsRoutineSnapshot(): bool
+    {
+        if ($this->routineSnapshotAvailable === null) {
+            try {
+                $this->db->query('SELECT is_routine_snapshot FROM retrospect_report_plan_items WHERE 1 = 0');
+                $this->routineSnapshotAvailable = true;
+            } catch (\PDOException) {
+                $this->routineSnapshotAvailable = false;
+            }
+        }
+        return $this->routineSnapshotAvailable;
     }
 
     /** @return array<string, mixed>|null */
@@ -479,6 +494,10 @@ final class RetrospectRepository
         $goalId = $this->supportsDailyPlanBlocks() ? 'CASE WHEN dpb.title_snapshot IS NULL THEN dpi.goal_id ELSE dpb.goal_id_snapshot END' : 'dpi.goal_id';
         $title = $this->supportsDailyPlanBlocks() ? 'COALESCE(dpb.title_snapshot, dpi.title)' : 'dpi.title';
         $importance = $this->supportsDailyPlanBlocks() ? 'COALESCE(dpb.importance_snapshot, dpi.importance)' : 'dpi.importance';
+        $this->routineTodosAvailable ??= (new RoutineTodoRepository())->available();
+        $routine = $this->routineTodosAvailable
+            ? 'EXISTS (SELECT 1 FROM routine_todo_occurrences occurrence WHERE occurrence.item_id = dpi.id)'
+            : '0';
         $stmt = $this->db->prepare(
             'SELECT
                 ' . $blockId . ' AS plan_block_id,
@@ -490,6 +509,7 @@ final class RetrospectRepository
                 ' . $sortOrder . ' AS sort_order,
                 ' . $title . ' AS title,
                 ' . $importance . ' AS importance,
+                ' . $routine . ' AS is_routine,
                 ' . ($this->supportsDailyPlanBlocks() ? 'dpb.manual_status' : "'pending'") . ' AS manual_status,
                 g.title AS goal_title
              FROM daily_plan_items dpi
@@ -901,19 +921,20 @@ final class RetrospectRepository
     /** @param array<int, array<string, mixed>> $items */
     private function insertPlanItems(int $reportId, array $items): void
     {
+        $routineColumn = $this->supportsRoutineSnapshot();
         $sql = 'INSERT INTO retrospect_report_plan_items (
                     report_id, plan_group_id, plan_block_id, plan_template_id,
                     title_snapshot, start_index, end_index, importance_snapshot,
-                goal_title_snapshot, is_linked, sort_order, created_at
+                goal_title_snapshot, is_linked, sort_order, created_at' . ($routineColumn ? ', is_routine_snapshot' : '') . '
                 ) VALUES (
                     :report_id, :plan_group_id, :plan_block_id, :plan_template_id,
                     :title_snapshot, :start_index, :end_index, :importance_snapshot,
-                :goal_title_snapshot, :is_linked, :sort_order, CURRENT_TIMESTAMP
+                :goal_title_snapshot, :is_linked, :sort_order, CURRENT_TIMESTAMP' . ($routineColumn ? ', :is_routine_snapshot' : '') . '
                 )';
         $stmt = $this->db->prepare($sql);
 
         foreach ($items as $item) {
-            $stmt->execute([
+            $params = [
                 'report_id' => $reportId,
                 'plan_group_id' => $item['plan_group_id'],
                 'plan_block_id' => $item['plan_block_id'],
@@ -925,7 +946,9 @@ final class RetrospectRepository
                 'goal_title_snapshot' => (string) ($item['goalTitle'] ?? ''),
                 'is_linked' => !empty($item['is_linked']) ? 1 : 0,
                 'sort_order' => $item['sort_order'],
-            ]);
+            ];
+            if ($routineColumn) $params['is_routine_snapshot'] = (int) !empty($item['isRoutine']);
+            $stmt->execute($params);
         }
     }
 
@@ -1065,10 +1088,15 @@ final class RetrospectRepository
     private function dateAddExpression(string $dateColumn, string $daysExpression): string
     {
         if ($this->driver() === 'mysql') {
-            return 'DATE_ADD(' . $dateColumn . ', INTERVAL (' . $daysExpression . ') DAY)';
+            $end = 'DATE_ADD(' . $dateColumn . ', INTERVAL (' . $daysExpression . ') DAY)';
+        } else {
+            $end = "date(" . $dateColumn . ", '+' || (" . $daysExpression . ") || ' days')";
         }
 
-        return "date(" . $dateColumn . ", '+' || (" . $daysExpression . ") || ' days')";
+        $this->routineTodosAvailable ??= (new RoutineTodoRepository())->available();
+        if (!$this->routineTodosAvailable) return $end;
+        return "(CASE WHEN EXISTS (SELECT 1 FROM routine_todo_templates rt
+            WHERE rt.routine_id = r.id AND rt.is_indefinite = 1) THEN '9999-12-31' ELSE {$end} END)";
     }
 
     private function driver(): string

@@ -40,14 +40,37 @@ final class RoutineService
     /** @return array<string, mixed> */
     public function getRoutineManagementData(int $userId, ?string $requestedStatus, ?string $requestedMonth): array
     {
-        $status = $requestedStatus === 'completed' ? 'completed' : 'active';
+        $status = in_array($requestedStatus, ['active', 'completed'], true) ? $requestedStatus : 'all';
         $month = $this->normalizeMonth($requestedMonth);
         $monthStart = new DateTimeImmutable($month . '-01');
         $today = date('Y-m-d');
+        $templates = new \App\Models\RoutineTodoRepository();
+        (new RoutineTodoService())->ensureToday($userId, $today);
+        $rows = $status === 'all'
+            ? array_merge($this->routineRepository->listForManagement($userId, $today, 'active'),
+                $this->routineRepository->listForManagement($userId, $today, 'completed'))
+            : $this->routineRepository->listForManagement($userId, $today, $status);
+        foreach ($rows as &$row) {
+            $template = $templates->available() ? $templates->template($userId, (int) $row['id']) : null;
+            $row['is_indefinite'] = (int) ($template['is_indefinite'] ?? 0);
+        }
+        unset($row);
+        if ($status === 'all') {
+            $firstDay = $monthStart->format('Y-m-d');
+            $lastDay = $monthStart->format('Y-m-t');
+            $rows = array_values(array_filter($rows, static function (array $row) use ($firstDay, $lastDay): bool {
+                $start = new DateTimeImmutable($row['start_date']);
+                $end = $row['is_indefinite'] ? '9999-12-31' : $start->modify('+' . ((int) $row['duration_days'] - 1) . ' days')->format('Y-m-d');
+                $effectiveEnd = empty($row['ended_at']) ? $end : min($end, $row['ended_at']);
+                return $row['start_date'] <= $lastDay && $effectiveEnd >= $firstDay;
+            }));
+        }
         $routines = array_map(function (array $row) use ($userId, $monthStart): array {
             $routine = $this->withDailyLogs($userId, $this->formatRoutine($row));
             return $this->withManagementMonth($userId, $routine, $monthStart);
-        }, $this->routineRepository->listForManagement($userId, $today, $status));
+        }, $rows);
+        usort($routines, static fn (array $left, array $right): int =>
+            ($right['statusLabel'] === '진행 중') <=> ($left['statusLabel'] === '진행 중'));
 
         return [
             'routines' => $routines,
@@ -240,6 +263,8 @@ final class RoutineService
 
     public function deleteRoutine(int $userId, int $routineId): bool
     {
+        $finished = (new RoutineTodoService())->finish($userId, $routineId, 'stopped');
+        if ($finished !== null) return $finished['ok'];
         return $this->routineRepository->softDelete($userId, $routineId);
     }
 
@@ -250,7 +275,8 @@ final class RoutineService
             return null;
         }
 
-        return $this->routineRepository->cycleLogState($userId, $routineId, $date);
+        return (new RoutineTodoService())->withStateChange($userId, $routineId, $date,
+            fn (): ?string => $this->routineRepository->cycleLogState($userId, $routineId, $date));
     }
 
     /** @return array<string, mixed>|null */
@@ -313,7 +339,8 @@ final class RoutineService
             return false;
         }
 
-        return $this->routineRepository->finish($userId, $routineId, $status, date('Y-m-d'));
+        $result = (new RoutineTodoService())->finish($userId, $routineId, $status);
+        return $result === null ? $this->routineRepository->finish($userId, $routineId, $status, date('Y-m-d')) : $result['ok'];
     }
 
     /** @return array<string, mixed>|null */
@@ -348,8 +375,11 @@ final class RoutineService
     /** @return array<string, mixed> */
     private function formatRoutine(array $routine): array
     {
+        $templates = new \App\Models\RoutineTodoRepository();
+        $todoTemplate = $templates->available() ? $templates->template((int) $routine['user_id'], (int) $routine['id']) : null;
+        $indefinite = !empty($todoTemplate['is_indefinite']);
         $durationDays = max(self::MIN_DURATION_DAYS, min(self::MAX_DURATION_DAYS, (int) $routine['duration_days']));
-        $doneCount = max(0, min($durationDays, (int) ($routine['done_count'] ?? 0)));
+        $doneCount = max(0, (int) ($routine['done_count'] ?? 0));
         $progressPercent = $durationDays > 0 ? (int) floor(($doneCount / $durationDays) * 100) : 0;
         $startDate = (string) $routine['start_date'];
         $endDate = (new DateTimeImmutable($startDate))->modify('+' . ($durationDays - 1) . ' days')->format('Y-m-d');
@@ -362,6 +392,10 @@ final class RoutineService
             'name' => (string) $routine['name'],
             'startDate' => $startDate,
             'endDate' => $endDate,
+            'isIndefinite' => $indefinite,
+            'todoImportance' => $todoTemplate['importance'] ?? null,
+            'todoStartIndex' => $todoTemplate['start_index'] ?? null,
+            'todoEndIndex' => $todoTemplate['end_index'] ?? null,
             'durationDays' => $durationDays,
             'doneCount' => $doneCount,
             'progressPercent' => $progressPercent,
@@ -423,6 +457,11 @@ final class RoutineService
         }
         $today = new DateTimeImmutable(date('Y-m-d'));
         $lastVisibleDate = $effectiveEndDate < $today ? $effectiveEndDate : $today;
+        if ($routine['isIndefinite']) {
+            $effectiveEndDate = empty($routine['endedAt']) ? max($startDate, $today) : new DateTimeImmutable($routine['endedAt']);
+            $endDate = $effectiveEndDate;
+            $lastVisibleDate = min($effectiveEndDate, $today);
+        }
 
         $stateMap = $lastVisibleDate >= $startDate
             ? $this->routineRepository->listLogStates(
@@ -447,7 +486,6 @@ final class RoutineService
 
         $routine['dailyLogs'] = $logs;
         $routine['trackerCells'] = $this->buildCardTracker($startDate, $endDate, $stateMap, $today);
-        $routine['periodGroups'] = $this->buildPeriodGroups($startDate, $effectiveEndDate, $stateMap, $today);
 
         $yesterdayStreak = 0;
         for ($date = $today->modify('-1 day'); $date >= $startDate; $date = $date->modify('-1 day')) {
@@ -486,7 +524,7 @@ final class RoutineService
         $today = new DateTimeImmutable(date('Y-m-d'));
         $monthEnd = $monthStart->modify('last day of this month');
         $periodStart = new DateTimeImmutable((string) $routine['startDate']);
-        $periodEnd = new DateTimeImmutable((string) $routine['endDate']);
+        $periodEnd = $routine['isIndefinite'] ? $monthEnd : new DateTimeImmutable((string) $routine['endDate']);
         if (!empty($routine['endedAt'])) {
             $endedAt = new DateTimeImmutable((string) $routine['endedAt']);
             if ($endedAt < $periodEnd) {
@@ -524,7 +562,7 @@ final class RoutineService
         }
 
         $status = (string) $routine['status'];
-        $isNaturalEnded = $status === 'active' && new DateTimeImmutable((string) $routine['endDate']) < $today;
+        $isNaturalEnded = $status === 'active' && !$routine['isIndefinite'] && new DateTimeImmutable((string) $routine['endDate']) < $today;
         $isFuture = $status === 'active' && $periodStart > $today;
         $routine['calendarCells'] = $cells;
         $routine['monthDoneCount'] = $monthDoneCount;
@@ -541,7 +579,7 @@ final class RoutineService
     {
         $parts = [];
         if (!empty($routine['habitAchieved'])) {
-            $parts[] = '✓ 습관화 목표 달성';
+            $parts[] = '습관';
         } elseif ((int) ($routine['streakCount'] ?? 0) >= 3) {
             $parts[] = '🔥 ' . (int) $routine['streakCount'] . '일 연속';
         }
@@ -590,47 +628,6 @@ final class RoutineService
         }
 
         return $cells;
-    }
-
-    /** @param array<string, int> $stateMap @return array<int, array<string, mixed>> */
-    private function buildPeriodGroups(
-        DateTimeImmutable $startDate,
-        DateTimeImmutable $endDate,
-        array $stateMap,
-        DateTimeImmutable $today
-    ): array {
-        $groups = [];
-        $month = $startDate->modify('first day of this month');
-        $lastMonth = $endDate->modify('first day of this month');
-
-        for (; $month <= $lastMonth; $month = $month->modify('+1 month')) {
-            $cells = [];
-            $monthEnd = $month->modify('last day of this month');
-            $gridStart = $month->modify('monday this week');
-            for ($offset = 0; $offset < 42; $offset++) {
-                $date = $gridStart->modify('+' . $offset . ' days');
-                $dateKey = $date->format('Y-m-d');
-                $state = $stateMap[$dateKey] ?? null;
-                $cells[] = [
-                    'date' => $dateKey,
-                    'day' => $date->format('j'),
-                    'inMonth' => $date >= $month && $date <= $monthEnd,
-                    'inPeriod' => $date >= $startDate && $date <= $endDate,
-                    'canEdit' => $date >= $month && $date <= $monthEnd && $date >= $startDate && $date <= $endDate && $date <= $today,
-                    'isFuture' => $date > $today,
-                    'isToday' => $dateKey === $today->format('Y-m-d'),
-                    'state' => $state === null ? '' : ($state === 1 ? 'O' : 'X'),
-                ];
-            }
-
-            $groups[] = [
-                'key' => $month->format('Y-m'),
-                'label' => $month->format('Y년 n월'),
-                'cells' => $cells,
-            ];
-        }
-
-        return $groups;
     }
 
     private function normalizeMonth(?string $month): string

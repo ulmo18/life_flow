@@ -1217,12 +1217,20 @@
     const statusNote = planBlockEditSheet.querySelector('[data-plan-block-status-note]');
     if (statusGroup) {
       const status = button.dataset.planManualStatus || 'pending';
-      statusGroup.querySelectorAll('input').forEach(input => { input.checked = input.value === status; input.disabled = unavailableTodo; });
+      statusGroup.toggleAttribute('data-routine-status', button.dataset.planIsRoutine === '1');
+      statusGroup.querySelectorAll('input').forEach(input => {
+        const hidden = button.dataset.planIsRoutine === '1' && !['pending', 'completed', 'cancelled'].includes(input.value);
+        input.closest('label').hidden = hidden;
+        input.checked = input.value === status;
+        input.disabled = unavailableTodo || hidden;
+      });
       statusGroup.dataset.savedStatus = status;
       statusGroup.dataset.followsTodo = followsTodo ? '1' : '0';
       statusGroup.querySelector('input[value="completed"]').disabled = unavailableTodo || (!followsTodo && linkCount === 0);
     }
-    if (statusNote) statusNote.textContent = unavailableTodo ? '삭제된 할 일의 마지막 상태' : followsTodo ? '연결된 할 일에 즉시 반영' : linkCount > 0 ? '선택하면 바로 저장' : '실제 일정 연결 후 완료 가능';
+    if (statusNote) statusNote.textContent = unavailableTodo
+      ? (button.dataset.planIsRoutine === '1' ? '일정에서는 오늘 루틴의 상태를 변경할 수 있어요.' : '삭제된 할 일의 마지막 상태')
+      : followsTodo ? '연결된 할 일에 즉시 반영' : linkCount > 0 ? '선택하면 바로 저장' : '실제 일정 연결 후 완료 가능';
     const actualSummary = planBlockEditSheet.querySelector('[data-plan-block-actual-summary]');
     const actualMinutes = Number.parseInt(button.dataset.planBlockActualMinutes || '0', 10) || 0;
     const actualDuration = `${Math.floor(actualMinutes / 60) ? `${Math.floor(actualMinutes / 60)}시간 ` : ''}${actualMinutes % 60 ? `${actualMinutes % 60}분` : (actualMinutes ? '' : '0분')}`.trim();
@@ -1649,7 +1657,8 @@
       eventButton.dataset.planItemTitle = title;
       eventButton.dataset.planItemImportance = importance;
       eventButton.dataset.planFollowsTodo = followsTodo ? '1' : '0';
-      eventButton.dataset.planTodoStatusEditable = followsTodo ? '1' : '0';
+      eventButton.dataset.planIsRoutine = source?.dataset.planIsRoutine || '0';
+      eventButton.dataset.planTodoStatusEditable = followsTodo && source?.dataset.planRoutineReadOnly !== '1' ? '1' : '0';
       eventButton.dataset.planReminderEnabled = '0';
       eventButton.dataset.planReminderMinutes = '5';
       eventButton.dataset.planRemindersSupported = page.dataset.planRemindersSupported || '0';

@@ -92,6 +92,8 @@ $enabledBlockTemplates = array_values(array_filter($calendar['blockTemplates'] ?
                         data-plan-title="<?= e((string) $item['title']) ?>"
                         data-plan-item-importance="<?= e((string) $item['importance']) ?>"
                         data-plan-todo-status="<?= e((string) ($item['todoStatus'] ?? 'pending')) ?>"
+                        data-plan-is-routine="<?= !empty($item['isRoutine']) ? '1' : '0' ?>"
+                        data-plan-routine-read-only="<?= !empty($item['isRoutine']) && $calendar['date'] !== date('Y-m-d') ? '1' : '0' ?>"
                         data-plan-item-goal-id="<?= $item['goalId'] === null ? '' : e((string) $item['goalId']) ?>"
                         data-plan-item-schedule-type="<?= e((string) $item['scheduleType']) ?>"
                         <?= empty($calendar['planBlocksEnabled']) ? 'aria-disabled="true"' : '' ?>>
@@ -197,7 +199,8 @@ $enabledBlockTemplates = array_values(array_filter($calendar['blockTemplates'] ?
                         data-plan-block-actual-minutes="<?= e((string) ($segment['actualMinutes'] ?? 0)) ?>"
                         data-plan-manual-status="<?= e((string) ($segment['manualStatus'] ?? 'pending')) ?>"
                         data-plan-follows-todo="<?= !empty($segment['followsTodo']) ? '1' : '0' ?>"
-                        data-plan-todo-status-editable="<?= !empty($segment['todoStatusEditable']) ? '1' : '0' ?>"
+                        data-plan-is-routine="<?= !empty($segment['isRoutine']) ? '1' : '0' ?>"
+                        data-plan-todo-status-editable="<?= !empty($segment['todoStatusEditable']) && (empty($segment['isRoutine']) || $calendar['date'] === date('Y-m-d')) ? '1' : '0' ?>"
                         data-plan-reminder-enabled="<?= !empty($segment['reminderEnabled']) ? '1' : '0' ?>"
                         data-plan-reminder-timing="<?= e(json_encode($segment['reminderTiming'] ?? [], JSON_UNESCAPED_UNICODE)) ?>"
                         data-plan-reminder-minutes="<?= e((string) ($segment['reminderMinutesBefore'] ?? 5)) ?>"
@@ -495,9 +498,6 @@ $enabledBlockTemplates = array_values(array_filter($calendar['blockTemplates'] ?
 
             <section class="calendar-additional-records" aria-labelledby="calendarCreateAdditionalTitle">
                 <h3 id="calendarCreateAdditionalTitle">함께 기록하기</h3>
-                <?php if (!empty($calendar['routines']) && !empty($calendar['canEditRoutines'])): ?>
-                    <button type="button" class="calendar-selection-row" data-actual-view-open="routine"><span>루틴</span><strong data-actual-summary="routine">연결 없음</strong><b>선택하기 ›</b></button>
-                <?php endif; ?>
                 <details class="calendar-actual-disclosure ui-disclosure ui-progressive-disclosure" data-actual-disclosure="wellness">
                     <summary><span>생활 기록</span><strong data-actual-summary="wellness">기록 안 함</strong></summary>
                     <?php $wellnessFieldPrefix = 'calendarCreateWellness'; require __DIR__ . '/_wellness-fields.php'; ?>
@@ -534,16 +534,6 @@ $enabledBlockTemplates = array_values(array_filter($calendar['blockTemplates'] ?
                         </fieldset>
                     </div>
                     <div class="ui-form-sheet-actions calendar-selection-actions"><button type="button" class="btn btn-ghost" data-plan-clear>연결 해제</button><button type="button" class="btn btn-primary" data-actual-view-done>완료</button></div>
-                </div>
-            <?php endif; ?>
-            <?php if (!empty($calendar['routines']) && !empty($calendar['canEditRoutines'])): ?>
-                <div class="ui-form-sheet-view calendar-selection-view" data-actual-view="routine" hidden>
-                    <div class="calendar-sheet-header ui-form-sheet-header"><strong id="calendarCreateRoutineSelectionTitle">루틴 선택</strong><button type="button" class="ui-close-button" data-actual-view-cancel aria-label="루틴 선택 닫기">×</button></div>
-                    <div class="ui-form-sheet-body calendar-selection-body">
-                        <?php if (count($calendar['routines']) >= 8): ?><label class="sr-only" for="calendarCreateRoutineSearch">루틴 검색</label><input class="input calendar-selection-search" id="calendarCreateRoutineSearch" type="search" placeholder="루틴 검색..." data-routine-search><?php endif; ?>
-                        <fieldset class="calendar-routine-links calendar-compact-selection-list" data-create-routine-group><legend class="sr-only">일정 저장과 함께 완료할 미완료 루틴</legend><?php foreach ($calendar['routines'] as $routine): ?><label class="calendar-routine-link" data-routine-filter-item><input type="checkbox" name="routine_ids[]" value="<?= e((string) $routine['id']) ?>"><span><?= e((string) $routine['name']) ?></span><small data-routine-state-label>미완료</small></label><?php endforeach; ?></fieldset>
-                    </div>
-                    <div class="ui-form-sheet-actions calendar-selection-actions"><button type="button" class="btn btn-ghost" data-routine-clear>초기화</button><button type="button" class="btn btn-primary" data-actual-view-done data-routine-done>완료</button></div>
                 </div>
             <?php endif; ?>
         </form>
@@ -623,9 +613,6 @@ $enabledBlockTemplates = array_values(array_filter($calendar['blockTemplates'] ?
 
             <section class="calendar-additional-records" aria-labelledby="calendarEditAdditionalTitle">
                 <h3 id="calendarEditAdditionalTitle">함께 기록하기</h3>
-                <?php if (!empty($calendar['routines']) && !empty($calendar['canEditRoutines'])): ?>
-                    <button type="button" class="calendar-selection-row" data-actual-view-open="routine"><span>루틴</span><strong data-actual-summary="routine">연결 없음</strong><b>선택하기 ›</b></button>
-                <?php endif; ?>
                 <details class="calendar-actual-disclosure ui-disclosure" data-actual-disclosure="wellness"><summary><span>생활 기록</span><strong data-actual-summary="wellness">기록 안 함</strong></summary><?php $wellnessFieldPrefix = 'calendarEditWellness'; require __DIR__ . '/_wellness-fields.php'; ?></details>
                 <?php $locationPrefix = 'calendarEditLocation'; require __DIR__ . '/../../components/location-fields.php'; ?>
                 <details class="calendar-actual-disclosure ui-disclosure" data-actual-disclosure="memo"><summary><span>메모</span><strong data-actual-summary="memo">메모 없음</strong></summary><label class="sr-only" for="calendarEditMemo">메모</label><textarea class="input calendar-memo-input" id="calendarEditMemo" name="memo" maxlength="500" rows="4" placeholder="메모를 입력하세요..."></textarea></details>
@@ -653,13 +640,6 @@ $enabledBlockTemplates = array_values(array_filter($calendar['blockTemplates'] ?
                         <fieldset class="calendar-plan-links calendar-compact-selection-list" data-edit-plan-group><legend class="sr-only">연결할 계획 일정 선택</legend><label class="calendar-plan-link is-clear-option" hidden><input type="radio" name="daily_plan_item_id" value="" data-plan-summary="연결하기"><span>연결하지 않음</span><small>계획 연결 없음</small></label><?php foreach (($calendar['planOptions'] ?? []) as $option): ?><label class="calendar-plan-link <?= !empty($option['disabled']) ? 'is-disabled' : '' ?>" data-plan-filter-item data-plan-option="<?= e((string) $option['itemId']) ?>" data-plan-disabled="<?= !empty($option['disabled']) ? '1' : '0' ?>"><input type="radio" name="daily_plan_item_id" value="<?= e((string) $option['itemId']) ?>" data-plan-title="<?= e((string) $option['title']) ?>" data-plan-summary="<?= e((string) $option['title']) ?>" data-plan-detail="<?= e((string) $option['timeRange']) ?>" data-plan-start-index="<?= $option['startIndex'] === null ? '' : e((string) $option['startIndex']) ?>" data-plan-end-index="<?= $option['endIndex'] === null ? '' : e((string) $option['endIndex']) ?>" <?= !empty($option['disabled']) ? 'disabled' : '' ?>><span><?= e((string) $option['title']) ?></span><small><?= e((string) $option['timeRange']) ?><?= !empty($option['disabled']) ? ' · 이미 연결됨' : '' ?></small></label><?php endforeach; ?></fieldset>
                     </div>
                     <div class="ui-form-sheet-actions calendar-selection-actions"><button type="button" class="btn btn-ghost" data-plan-clear>연결 해제</button><button type="button" class="btn btn-primary" data-actual-view-done>완료</button></div>
-                </div>
-            <?php endif; ?>
-            <?php if (!empty($calendar['routines']) && !empty($calendar['canEditRoutines'])): ?>
-                <div class="ui-form-sheet-view calendar-selection-view" data-actual-view="routine" hidden>
-                    <div class="calendar-sheet-header ui-form-sheet-header"><strong id="calendarEditRoutineSelectionTitle">루틴 선택</strong><button type="button" class="ui-close-button" data-actual-view-cancel aria-label="루틴 선택 닫기">×</button></div>
-                    <div class="ui-form-sheet-body calendar-selection-body"><?php if (count($calendar['routines']) >= 8): ?><label class="sr-only" for="calendarEditRoutineSearch">루틴 검색</label><input class="input calendar-selection-search" id="calendarEditRoutineSearch" type="search" placeholder="루틴 검색..." data-routine-search><?php endif; ?><fieldset class="calendar-routine-links calendar-compact-selection-list" data-edit-routine-group><legend class="sr-only">수정 저장과 함께 완료할 미완료 루틴</legend><?php foreach ($calendar['routines'] as $routine): ?><label class="calendar-routine-link" data-routine-filter-item><input type="checkbox" name="routine_ids[]" value="<?= e((string) $routine['id']) ?>"><span><?= e((string) $routine['name']) ?></span><small data-routine-state-label>미완료</small></label><?php endforeach; ?></fieldset></div>
-                    <div class="ui-form-sheet-actions calendar-selection-actions"><button type="button" class="btn btn-ghost" data-routine-clear>초기화</button><button type="button" class="btn btn-primary" data-actual-view-done data-routine-done>완료</button></div>
                 </div>
             <?php endif; ?>
         </form>

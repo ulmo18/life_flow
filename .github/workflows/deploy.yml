@@ -13,6 +13,10 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
+      - name: Record release version
+        run: |
+          printf '<?php\nreturn ["commit" => "%s"];\n' "$GITHUB_SHA" > config/deploy-version.php
+
       - name: Deploy to Cafe24 via FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:

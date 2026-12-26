@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\CalendarRepository;
+use App\Models\RoutineTodoRepository;
 
 final class TodoService
 {
@@ -33,6 +34,7 @@ final class TodoService
     public function getDateData(int $userId, string $date): array
     {
         $date = $this->normalizeDate($date);
+        (new RoutineTodoService())->ensureToday($userId, $date);
         $day = $this->calendarRepository->findDay($userId, $date);
         $dayItems = $day === null
             ? []
@@ -68,8 +70,10 @@ final class TodoService
         $blocksSupported = $this->calendarRepository->supportsDailyPlanBlocks();
         $reminders = new NotificationService();
         $reminderSettings = $reminders->settings($userId);
-        $items = array_map(function (array $item) use ($blocksByItem, $actualByItem, $date, $blocksSupported, $reminders, $reminderSettings): array {
+        $routines = new RoutineTodoRepository();
+        $items = array_map(function (array $item) use ($routines, $userId, $blocksByItem, $actualByItem, $date, $blocksSupported, $reminders, $reminderSettings): array {
             $itemId = (int) $item['daily_plan_item_id'];
+            $routine = $routines->occurrence($userId, $itemId);
             $blocks = $blocksByItem[$itemId] ?? [];
             $actuals = $actualByItem[$itemId] ?? [];
             $isTimed = $item['start_index'] !== null && $item['end_index'] !== null;
@@ -104,6 +108,14 @@ final class TodoService
 
             return [
                 'id' => (int) $item['daily_plan_item_id'],
+                'isRoutine' => $routine !== null,
+                'routineId' => $routine === null ? null : (int) $routine['routine_id'],
+                'routineProgress' => $routine === null ? null : [
+                    'round' => (new \DateTimeImmutable($routine['start_date']))->diff(new \DateTimeImmutable($routine['occurrence_date']))->days + 1,
+                    'total' => (int) $routine['is_indefinite'] === 1 ? null : (int) $routine['duration_days'],
+                    'done' => (int) $routine['done_count'],
+                ],
+
                 'title' => (string) $item['title'],
                 'importance' => (string) ($item['importance'] ?? 'D'),
                 'todoStatus' => (string) ($item['todo_status'] ?? 'pending'),
@@ -177,7 +189,8 @@ final class TodoService
         }
 
         $importanceRank = ['A' => 0, 'B' => 1, 'C' => 2, 'D' => 3];
-        usort($items, static function (array $left, array $right) use ($importanceRank): int {
+        $statusRank = array_flip(['pending', 'in_progress', 'completed', 'cancelled', 'postponed', 'external']);
+        usort($items, static function (array $left, array $right) use ($importanceRank, $statusRank): int {
             $importanceComparison = ($importanceRank[$left['importance']] ?? 4)
                 <=> ($importanceRank[$right['importance']] ?? 4);
             if ($importanceComparison !== 0) {
@@ -186,7 +199,10 @@ final class TodoService
 
             $timeComparison = ($left['startIndex'] ?? 145) <=> ($right['startIndex'] ?? 145);
 
-            return $timeComparison !== 0 ? $timeComparison : $left['id'] <=> $right['id'];
+            return (($statusRank[$left['todoStatus']] ?? 6) <=> ($statusRank[$right['todoStatus']] ?? 6))
+                ?: ((int) $right['isRoutine'] <=> (int) $left['isRoutine'])
+                ?: $timeComparison
+                ?: ($left['id'] <=> $right['id']);
         });
 
         $sourceItemsById = [];
@@ -429,6 +445,25 @@ final class TodoService
         if (!$validation['ok']) {
             return ['ok' => false, 'message' => (string) (reset($validation['errors']) ?: '할 일 이름을 확인해주세요.')];
         }
+        if (($input['is_routine'] ?? null) === '1') {
+            $data = $validation['data'];
+            $startInput = (string) ($input['routine_start_date'] ?? $data['date']);
+            $data['date'] = $this->normalizeDate($startInput);
+            $end = (string) ($input['routine_end_date'] ?? '');
+            $startSlot = $input['routine_start_index'] ?? '';
+            $endSlot = $input['routine_end_index'] ?? '';
+            if ($startSlot !== '' || $endSlot !== '') {
+                $startSlot = filter_var($startSlot, FILTER_VALIDATE_INT);
+                $endSlot = filter_var($endSlot, FILTER_VALIDATE_INT);
+                if ($startSlot === false || $endSlot === false || $startSlot < 0 || $endSlot > 144 || $startSlot >= $endSlot) {
+                    return ['ok' => false, 'message' => '루틴의 시작 시간과 종료 시간을 확인해 주세요.'];
+                }
+                $data['routineRange'] = [$startSlot, $endSlot];
+            }
+            return $data['date'] === $startInput && (new RoutineTodoService())->create($userId, $data, $end)
+                ? ['ok' => true, 'message' => '루틴을 추가했어요']
+                : ['ok' => false, 'message' => '루틴을 추가하지 못했습니다. 이름과 시작일, 종료일(최대 365일)을 확인해 주세요.'];
+        }
         $itemId = $this->calendarService->createDailyPlanItem($userId, $validation['data']);
         if ($itemId === null) {
             return ['ok' => false, 'message' => '할 일을 추가하지 못했습니다.'];
@@ -490,6 +525,9 @@ final class TodoService
     /** @return array<string, mixed> */
     public function deleteToday(int $userId, int $itemId): array
     {
+        if ((new RoutineTodoRepository())->occurrence($userId, $itemId) !== null) {
+            return ['ok' => false, 'message' => '루틴 회차는 취소하거나 루틴 모음에서 관리해 주세요.'];
+        }
         $item = $itemId > 0 ? $this->calendarRepository->getDailyPlanItemForCompletion($userId, $itemId) : null;
         if ($item === null || (string) $item['calendar_date'] !== date('Y-m-d')) {
             return ['ok' => false, 'message' => '삭제할 오늘의 할 일을 찾을 수 없습니다.'];

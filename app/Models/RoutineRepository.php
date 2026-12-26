@@ -11,6 +11,7 @@ use Throwable;
 final class RoutineRepository
 {
     private PDO $db;
+    private ?bool $routineTodosAvailable = null;
 
     public function __construct()
     {
@@ -541,10 +542,25 @@ final class RoutineRepository
     private function dateAddExpression(string $dateColumn, string $daysExpression): string
     {
         if ($this->driver() === 'mysql') {
-            return 'DATE_ADD(' . $dateColumn . ', INTERVAL (' . $daysExpression . ') DAY)';
+            $end = 'DATE_ADD(' . $dateColumn . ', INTERVAL (' . $daysExpression . ') DAY)';
+        } else {
+            $end = "date(" . $dateColumn . ", '+' || (" . $daysExpression . ") || ' days')";
         }
 
-        return "date(" . $dateColumn . ", '+' || (" . $daysExpression . ") || ' days')";
+        $this->routineTodosAvailable ??= (new RoutineTodoRepository())->available();
+        if (!$this->routineTodosAvailable) return $end;
+        $routineId = str_starts_with($dateColumn, 'r.') ? 'r.id' : 'routines.id';
+        return "(CASE WHEN EXISTS (SELECT 1 FROM routine_todo_templates rt
+            WHERE rt.routine_id = {$routineId} AND rt.is_indefinite = 1) THEN '9999-12-31' ELSE {$end} END)";
+    }
+
+    public function setLogState(int $userId, int $routineId, string $date, string $status): void
+    {
+        if ($status === 'pending') {
+            $this->deleteLogState($userId, $routineId, $date);
+        } else {
+            $this->upsertLogState($userId, $routineId, $date, $status === 'completed');
+        }
     }
 
     private function driver(): string

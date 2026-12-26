@@ -1,8 +1,79 @@
 .pinboard-page { max-width: 740px; margin-inline: auto; }
-.pinboard-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.pinboard-entry { display: grid; gap: 8px; padding-block: 12px; border-bottom: 1px solid var(--border); }
-.pinboard-entry > label:first-of-type { display: flex; align-items: center; gap: 8px; min-height: 44px; }
-.pinboard-original { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.pinboard-time { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.pinboard-time[hidden], [data-pinboard-anniversary][hidden] { display: none; }
+.pinboard-page-header { display: none; }
+@media (max-width: 767px) {
+  .pinboard-page-header { display: flex; }
+}
+.pinboard-records { padding-top: var(--space-4); }
+.pinboard-records > .ui-empty-state { justify-items: center; }
+.pinboard-heading { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+.pinboard-heading h1 { margin: 0; margin-inline-end: auto; font-size: clamp(1.625rem, 7vw, 2rem); line-height: 1.2; }
+.pinboard-review-link { gap: var(--space-2); min-height: 44px; white-space: nowrap; }
+.pinboard-dismiss-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+.pinboard-day { margin-block-start: var(--space-5); }
+.pinboard-day-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+.pinboard-day-heading::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+.pinboard-entry {
+  display: grid;
+  margin-block: var(--space-2);
+  padding: var(--space-2) var(--space-4) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+.pinboard-entry-meta.checkbox-row { align-items: center; min-height: 44px; }
+.pinboard-entry-meta.checkbox-row input[type='checkbox'] { margin-top: 0; }
+.pinboard-entry-header, .pinboard-card-actions { display: flex; align-items: center; gap: var(--space-2); }
+.pinboard-entry-header { justify-content: space-between; }
+.pinboard-card-actions { flex-wrap: wrap; justify-content: flex-end; }
+.pinboard-entry-time { font-size: var(--font-size-sm); font-weight: 700; white-space: nowrap; }
+.pinboard-entry-open {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-inline-end: calc(-1 * var(--space-2));
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.pinboard-entry-open:hover { background: var(--color-surface-soft); }
+.pinboard-chevron { width: 7px; height: 7px; border-block-start: 1.5px solid currentColor; border-inline-end: 1.5px solid currentColor; transform: rotate(45deg); }
+.pinboard-classify-sheet { position: fixed; inset: auto 0 0; max-width: 100%; margin: 0 auto; border: 0; color: var(--color-text); }
+.pinboard-classify-sheet::backdrop { background: rgba(26, 27, 58, 0.42); }
+.pinboard-classify-sheet [data-pinboard-classify-close] { display: grid; place-items: center; text-decoration: none; }
+.pinboard-classify-fields { display: grid; gap: var(--space-3); padding-block: var(--space-3); }
+.pinboard-card-actions [hidden], .pinboard-classify-fields [hidden] { display: none; }
+.pinboard-classify-fields .form-group,
+.pinboard-classify-fields .form-hint { margin: 0; min-width: 0; }
+.pinboard-classify-fields .input { width: 100%; }
+.pinboard-classify-fields fieldset { min-width: 0; }
+.pinboard-category-options.importance-choice-group { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pinboard-tag-options.importance-choice-group { display: flex; flex-wrap: wrap; }
+.pinboard-tag-options label > .ui-choice-button { display: flex; gap: var(--space-1); padding-inline: var(--space-2); }
+.pinboard-tag-swatch { flex: 0 0 8px; height: 8px; border-radius: 50%; background: var(--tag-color); }
+.pinboard-classify-fields [data-pinboard-fields] { display: none; }
+.pinboard-classify-fields:not(:has([data-pinboard-type][value="memo"]:checked)) [data-pinboard-fields="title"],
+.pinboard-classify-fields:not(:has([data-pinboard-type]:is([value="memo"], [value="goal"]):checked)) [data-pinboard-fields="date"],
+.pinboard-classify-fields:not(:has([data-pinboard-type][value="routine"]:checked)) [data-pinboard-fields="regular-date"],
+.pinboard-classify-fields:has([data-pinboard-type][value="todo"]:checked) [data-pinboard-fields="todo"],
+.pinboard-classify-fields:has([data-pinboard-type][value="plan"]:checked) [data-pinboard-fields="plan"],
+.pinboard-classify-fields:has([data-pinboard-type][value="memo"]:checked) [data-pinboard-fields="memo"],
+.pinboard-classify-fields:has([data-pinboard-type][value="routine"]:checked) [data-pinboard-fields="routine"],
+.pinboard-classify-fields:has([data-pinboard-type][value="goal"]:checked) [data-pinboard-fields="goal"] { display: revert; }
+.pinboard-classify-fields:has([data-pinboard-type][value="anniversary"]:checked) [data-pinboard-fields="anniversary"],
+.pinboard-classify-fields:has([data-pinboard-type]:is([value="plan"], [value="actual"]):checked) [data-pinboard-fields="timed"],
+.pinboard-classify-fields:has([data-pinboard-type]:is([value="todo"], [value="plan"]):checked) [data-pinboard-fields="activity"],
+.pinboard-classify-fields:has([data-pinboard-type][value="actual"]:checked) [data-pinboard-fields="actual"] { display: grid; }
+.pinboard-activity-fields { gap: var(--space-2); }
+.pinboard-original { margin: 0; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pinboard-time { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); padding: 0; margin: 0; border: 0; }
 .pinboard-time p { grid-column: 1 / -1; }

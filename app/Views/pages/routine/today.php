@@ -26,7 +26,7 @@ $renderRoutineRows = static function (array $items) use ($csrfToken, $date, $can
     <?php if (empty($routines)): ?>
         <section class="routine-today-empty ui-list-surface">
             <p class="ui-list-empty"><?= e(t('routine.today_empty')) ?></p>
-            <?php if ($isToday): ?><button class="btn btn-primary" type="button" data-routine-quick-open>첫 루틴 추가</button><?php else: ?><a class="btn btn-secondary" href="/routine?date=<?= e($todayDate) ?>">오늘 루틴 보기</a><?php endif; ?>
+            <?php if ($isToday): ?><a class="btn btn-primary" href="/todo?create=routine">첫 루틴 추가</a><?php else: ?><a class="btn btn-secondary" href="/routine?date=<?= e($todayDate) ?>">오늘 루틴 보기</a><?php endif; ?>
         </section>
     <?php else: ?>
         <section class="routine-today-group" data-routine-group="unfinished"><header><strong>미완료 루틴</strong><span data-routine-group-count><?= e((string) count($unfinishedRoutines)) ?>개</span></header><div class="routine-today-table-wrap ui-list-surface"><table class="ui-list-table"><tbody data-routine-group-body><?php $renderRoutineRows($unfinishedRoutines); ?></tbody></table><p class="ui-list-empty" data-routine-group-empty <?= !empty($unfinishedRoutines) ? 'hidden' : '' ?>><?= $isToday ? '오늘의 루틴을 모두 완성했어요. 이 흐름이 내일의 힘이 될 거예요.' : '선택한 날짜의 루틴을 모두 완료했어요.' ?></p></div></section>
@@ -34,7 +34,7 @@ $renderRoutineRows = static function (array $items) use ($csrfToken, $date, $can
     <?php endif; ?>
 </main>
 
-<?php if ($isToday && !empty($routines)): ?><button class="btn btn-primary daily-floating-action" type="button" data-routine-quick-open>루틴 추가</button><?php endif; ?>
+<?php if ($isToday && !empty($routines)): ?><a class="btn btn-primary daily-floating-action" href="/todo?create=routine">루틴 추가</a><?php endif; ?>
 
 <div class="routine-quick-layer" data-routine-quick-layer hidden>
     <button type="button" class="routine-quick-overlay" data-routine-quick-close aria-label="닫기"></button>

@@ -17,15 +17,20 @@ $renderTodoItems = static function (array $items) use ($canEdit, $planStatuses, 
             <td><div class="todo-item-copy">
                 <div class="todo-item-title">
                     <span class="todo-importance" aria-label="중요도 <?= e((string) $item['importance']) ?>"><?= e((string) $item['importance']) ?></span>
-                    <?php if ($canEdit && empty($item['sourceUnavailable'])): ?>
+                    <?php if (!empty($item['routineId'])): ?>
+                    <button type="button" class="todo-title-button" data-routine-open="edit-<?= (int) $item['routineId'] ?>"><span class="todo-title-content"><span class="todo-title-text"><?= e($item['title']) ?></span><?= $item['goalId'] !== null ? $goalFlag : '' ?></span></button>
+                    <?php elseif ($canEdit && empty($item['sourceUnavailable'])): ?>
                     <button type="button" class="todo-title-button" data-todo-edit-open data-item-id="<?= e((string) $item['id']) ?>" data-title="<?= e((string) $item['title']) ?>" data-importance="<?= e((string) $item['importance']) ?>" data-goal-id="<?= $item['goalId'] === null ? '' : e((string) $item['goalId']) ?>" aria-label="<?= e($item['title']) ?><?= $item['goalId'] !== null ? ', 목표 연결됨' : '' ?> 할 일 수정"><span class="todo-title-content"><span class="todo-title-text <?= !empty($item['isLongDuration']) ? 'duration-highlight' : '' ?>"><?= e((string) $item['title']) ?></span><?= $item['goalId'] !== null ? $goalFlag : '' ?></span></button>
-                    <?php if (empty($item['planBlocks']) && $item['startIndex'] === null && !$item['isCompleted'] && $item['todoStatus'] !== 'cancelled'): ?><a class="todo-place-link" href="/calendar?date=<?= e($todo['date']) ?>&amp;mode=plan&amp;place_item=<?= (int) $item['id'] ?>">시간 정하기</a><?php endif; ?>
                     <?php else: ?><strong class="todo-title-content"><span class="todo-title-text <?= !empty($item['isLongDuration']) ? 'duration-highlight' : '' ?>"><?= e((string) $item['title']) ?></span><?php if ($item['goalId'] !== null): ?><?= $goalFlag ?><span class="sr-only">목표 연결됨</span><?php endif; ?></strong><?php endif; ?>
+                    <?php if (($canEdit || (!empty($item['isRoutine']) && $todo['date'] >= date('Y-m-d'))) && empty($item['sourceUnavailable']) && empty($item['planBlocks']) && $item['startIndex'] === null && !$item['isCompleted'] && $item['todoStatus'] !== 'cancelled'): ?><a class="todo-place-link" href="/calendar?date=<?= e($todo['date']) ?>&amp;mode=plan&amp;place_item=<?= (int) $item['id'] ?>">시간 정하기</a><?php endif; ?>
                     <?php if (!empty($item['isLongDuration'])): ?><span class="sr-only">1시간 초과 계획</span><?php endif; ?>
                 </div>
                 <?php if (!empty($item['sourceUnavailable'])): ?><small>원본을 사용할 수 없는 계획 기록</small><?php endif; ?>
+                <?php if (!empty($item['routineProgress'])): $progress = $item['routineProgress']; ?>
+                    <small><?= $progress['done'] >= 60 ? '습관' : '루틴' ?> · <?= (int) $progress['round'] ?>회차<?= $progress['total'] === null ? '' : ' / ' . (int) $progress['total'] . '회' ?> · 누적 완료 <?= (int) $progress['done'] ?>일</small>
+                <?php endif; ?>
             </div></td>
-            <td class="todo-status-cell"><button type="button" class="todo-block-status" data-todo-block-status data-item-id="<?= e((string) $item['id']) ?>" data-status-editable="<?= $statusSupported && empty($item['sourceUnavailable']) ? '1' : '0' ?>" data-saved-status="<?= e($item['todoStatus']) ?>" data-block-title="<?= e($item['title']) ?>" data-block-time="" aria-label="<?= e($item['title']) ?> 상태: <?= e($planStatuses[$item['todoStatus']] ?? '미정') ?>, 상태와 연결 기록 보기"><span data-todo-status-symbol aria-hidden="true"><?= e($statusSymbols[$item['todoStatus']] ?? '—') ?></span></button>
+            <td class="todo-status-cell"><button type="button" class="todo-block-status" data-todo-block-status data-item-id="<?= e((string) $item['id']) ?>" data-status-editable="<?= $statusSupported && empty($item['sourceUnavailable']) && (empty($item['isRoutine']) || $todo['date'] === date('Y-m-d')) ? '1' : '0' ?>" data-is-routine="<?= !empty($item['isRoutine']) ? '1' : '0' ?>" data-saved-status="<?= e($item['todoStatus']) ?>" data-block-title="<?= e($item['title']) ?>" data-block-time="" aria-label="<?= e($item['title']) ?> 상태: <?= e($planStatuses[$item['todoStatus']] ?? '미정') ?>, 상태와 연결 기록 보기"><span data-todo-status-symbol aria-hidden="true"><?= e($statusSymbols[$item['todoStatus']] ?? '—') ?></span></button>
                 <template data-todo-record-template>
                 <?php if ($item['planBlocks'] === []): ?><p class="todo-tree-empty">배치된 계획이 없어요.</p>
                 <?php else: ?><ul class="todo-tree">
@@ -75,7 +80,7 @@ $renderTodoItems = static function (array $items) use ($canEdit, $planStatuses, 
         <header class="todo-group-heading"><h2><?= $isToday ? '오늘 할 일' : '할 일' ?></h2><span><?= count($activityItems) ?>개</span></header>
         <div class="todo-sort" role="group" aria-label="할 일 정렬">
             <button type="button" data-todo-sort="importance" aria-pressed="true">중요도순</button>
-            <button type="button" data-todo-sort="status" aria-pressed="false">상태순</button>
+            <button type="button" data-todo-sort="type" aria-pressed="false">루틴/일정순</button>
         </div>
         <div class="todo-table-wrap ui-list-surface">
         <?php if ($activityItems === []): ?><div class="todo-group-empty ui-list-empty"><p>등록한 할 일이 없어요.</p><?php if ($canEdit): ?><button class="btn btn-primary" type="button" data-todo-create-open>첫 할 일 추가</button><?php else: ?><a class="btn btn-secondary" href="/todo?date=<?= e($todayDate) ?>">오늘 할 일 보기</a><?php endif; ?></div>
@@ -179,6 +184,16 @@ $renderTodoItems = static function (array $items) use ($canEdit, $planStatuses, 
             <input type="hidden" name="_csrf_token" value="<?= e((string) $csrfToken) ?>">
             <input type="hidden" name="date" value="<?= e((string) $todo['date']) ?>">
             <?php $activityFieldPrefix = 'todoCreate'; $activityGoalOptions = $todo['goalOptions'] ?? []; $activityPlaceholder = '할 일을 입력하세요'; $activityHelp = '선택한 날짜에 시간 미정인 할 일로 등록됩니다.'; require __DIR__ . '/../../components/activity-create-fields.php'; ?>
+            <div class="checkbox-row"><input type="checkbox" id="todo-create-is-routine" name="is_routine" value="1" data-todo-create-routine><label for="todo-create-is-routine">루틴으로 만들기</label></div>
+            <fieldset data-todo-routine-period hidden disabled>
+                <legend>매일 반복</legend>
+                <div class="form-group"><label class="form-label" for="todo-routine-start">시작일</label><input class="input" type="date" id="todo-routine-start" name="routine_start_date" value="<?= e($todo['date']) ?>" data-today="<?= e($todayDate) ?>" data-routine-date-picker required></div>
+                <div class="form-group"><label class="form-label" for="todo-routine-end">종료일 (선택)</label><input class="input" type="date" id="todo-routine-end" name="routine_end_date" data-today="<?= e($todayDate) ?>" data-routine-date-picker><button type="button" class="btn btn-ghost" data-routine-clear-fields="todo-routine-end">무기한</button></div>
+                <p class="muted">종료일을 비워 두면 무기한으로 반복합니다.</p>
+                <p class="muted" data-todo-routine-long-period hidden>90일 이상 진행한다면 무기한 반복으로 설정할 수도 있어요.</p>
+                <?php $routineTimePrefix = 'todoRoutineTime'; $routineStartIndex = $routineEndIndex = null; require __DIR__ . '/../routine/_plan-time-fields.php'; ?>
+                <p class="muted">기존 계획과 겹치는 날에는 시간 미정인 할 일로 추가됩니다.</p>
+            </fieldset>
             <?php $locationPrefix = 'todoCreateLocation'; require __DIR__ . '/../../components/location-fields.php'; ?>
             <div class="ui-form-sheet-actions"><button class="btn btn-primary" type="submit">할 일 추가</button></div>
         </form>
@@ -260,4 +275,19 @@ $renderTodoItems = static function (array $items) use ($canEdit, $planStatuses, 
     </section>
 </div>
 
+<?php if (!empty($routineEditors)): ?>
+<div class="routine-local-layer" data-routine-layer hidden>
+    <button type="button" class="routine-local-overlay" data-routine-close aria-label="닫기"></button>
+    <?php
+    $routineReturnDate = $todo['date'];
+    $selectedMonth = substr($routineReturnDate, 0, 7);
+    $today = $todayDate;
+    $goalOptions = $routineGoalOptions;
+    foreach ($routineEditors as $routine) {
+        $routineId = (int) $routine['id'];
+        require __DIR__ . '/../routine/_edit-sheet.php';
+    }
+    ?>
+</div>
+<?php endif; ?>
 <?php require __DIR__ . '/../../layouts/footer.php'; ?>

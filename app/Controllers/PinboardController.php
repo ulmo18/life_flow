@@ -5,62 +5,111 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Core\Csrf;
+use App\Models\CalendarTagRepository;
 use App\Models\PinboardRepository;
+use App\Services\GoalService;
 use App\Services\PinboardService;
+use App\Services\RoutineService;
 use InvalidArgumentException;
 use Throwable;
 
 final class PinboardController
 {
+    private const HISTORY_LABELS = ['applied' => '반영', 'deleted' => '삭제', 'cancelled' => '취소'];
+
     public function index(): void
     {
         $page = $this->page($_GET['page'] ?? null);
-        $review = ($_GET['review'] ?? '') === '1';
+        $tabs = ['current' => '현재', 'history' => '이력'];
+        $historyLabels = self::HISTORY_LABELS;
+        $requestedTab = $_GET['tab'] ?? '';
+        if (is_string($requestedTab) && isset($historyLabels[$requestedTab])) {
+            $query = $page > 1 ? '&page=' . $page : '';
+            $this->redirect('/pinboard?tab=history' . $query);
+        }
+        $tab = is_string($requestedTab) && isset($tabs[$requestedTab]) ? $requestedTab : 'current';
+        $isCurrent = $tab === 'current';
+        $review = $isCurrent && ($_GET['review'] ?? '') === '1';
+        $openEntry = filter_var($_GET['entry'] ?? null, FILTER_VALIDATE_INT) ?: 0;
         $service = new PinboardService();
-        $entries = (new PinboardRepository())->pending($this->userId(), $page);
+        $repository = new PinboardRepository();
+        $entries = $isCurrent ? $repository->pending($this->userId(), $page) : $repository->history($this->userId(), null, $page);
         $hasNext = count($entries) > 20;
         $entries = array_slice($entries, 0, 20);
         $failed = $_SESSION['pinboard_failed'] ?? [];
         $notice = $_SESSION['pinboard_notice'] ?? '';
-        $recurringSuggestions = $_SESSION['pinboard_recurring'] ?? [];
+        $recurringSuggestions = $isCurrent ? ($_SESSION['pinboard_recurring'] ?? []) : [];
         $captureFlash = self::takeCaptureFlash();
         unset($_SESSION['pinboard_notice']);
         $drafts = [];
+        $entryGroups = [];
         foreach ($entries as $entry) {
-            $suggestion = $service->suggest($entry);
+            $captureTime = $service->captureTime($entry);
+            $entryGroups[$captureTime->format('Y-m-d')][] = $entry + [
+                'timeLabel' => $captureTime->format('H:i'), 'dayLabel' => $captureTime->format('n월 j일'),
+            ];
+            if (!$isCurrent) continue;
+            $suggestion = $service->suggest($entry, $captureTime);
             $drafts[(int) $entry['id']] = $suggestion + ['checked' => true];
+            $drafts[(int) $entry['id']]['suggestedType'] = $suggestion['type'];
             if (isset($failed[(int) $entry['id']])) {
                 $drafts[(int) $entry['id']] = array_replace($drafts[(int) $entry['id']], $failed[(int) $entry['id']]);
             }
         }
         $csrfToken = Csrf::token();
-        $quickReturn = 'pinboard';
         $types = PinboardService::TYPES;
+        $showsClassification = $isCurrent && $entries !== [];
+        $goalOptions = $showsClassification ? (new GoalService())->activeGoalOptions($this->userId()) : [];
+        $calendarTags = $showsClassification ? (new CalendarTagRepository())->listVisibleTags($this->userId()) : [];
+        $routineDuration = $showsClassification ? (new RoutineService())->defaultDurationDays() : 0;
         $title = '핀보드';
-        $pageStyles = ['/assets/css/pages/pinboard.css'];
-        $pageScripts = ['/assets/js/pages/pinboard.js'];
+        $pageStyles = ['/assets/css/pages/pinboard.css?v=' . filemtime(__DIR__ . '/../../public/assets/css/pages/pinboard.css')];
+        $pageScripts = [
+            '/assets/js/components/time-picker.js?v=' . filemtime(__DIR__ . '/../../public/assets/js/components/time-picker.js'),
+            '/assets/js/pages/pinboard.js?v=' . filemtime(__DIR__ . '/../../public/assets/js/pages/pinboard.js'),
+        ];
         require __DIR__ . '/../Views/pages/pinboard.php';
     }
 
     public function capture(): void
     {
-        $this->checkCsrf();
+        $json = str_contains((string) ($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json');
+        if ($json && !Csrf::verify(is_string($_POST['_csrf_token'] ?? null) ? $_POST['_csrf_token'] : null)) {
+            $this->captureJson(false, '요청이 만료되었습니다. 다시 시도해 주세요.', 403);
+        }
+        if (!$json) $this->checkCsrf();
         $return = ($_POST['return_to'] ?? '') === 'dashboard' ? '/dashboard' : '/pinboard';
         $content = is_string($_POST['content'] ?? null) ? trim($_POST['content']) : '';
+        $error = '';
+        $status = 422;
         if ($content === '' || mb_strlen($content) > 1000 || preg_match('/\R/u', $content) !== 0) {
-            $_SESSION['pinboard_capture_error'] = '한 줄로 1~1,000자를 입력해 주세요.';
-            $_SESSION['pinboard_capture_text'] = mb_substr($content, 0, 1000);
+            $error = '한 줄로 1~1,000자를 입력해 주세요.';
         } else {
             try {
                 (new PinboardRepository())->capture($this->userId(), $content, date_default_timezone_get());
-                $_SESSION['pinboard_capture_notice'] = '핀보드에 저장했어요.';
             } catch (Throwable $exception) {
                 error_log('[pinboard] capture failed' . \App\Core\SecurityLog::exceptionDetails($exception));
-                $_SESSION['pinboard_capture_error'] = '저장하지 못했습니다. 다시 시도해 주세요.';
-                $_SESSION['pinboard_capture_text'] = $content;
+                $error = '저장하지 못했습니다. 다시 시도해 주세요.';
+                $status = 500;
             }
         }
-        $this->redirect($return . '#pinboard-capture');
+        $notice = '핀보드에 저장했어요.';
+        if ($json) $this->captureJson($error === '', $error === '' ? $notice : $error, $error === '' ? 201 : $status);
+        if ($error === '') {
+            $_SESSION['pinboard_capture_notice'] = $notice;
+        } else {
+            $_SESSION['pinboard_capture_error'] = $error;
+            $_SESSION['pinboard_capture_text'] = mb_substr($content, 0, 1000);
+        }
+        $this->redirect($return . ($return === '/dashboard' ? '#pinboard-capture' : ''));
+    }
+
+    private function captureJson(bool $ok, string $message, int $status): never
+    {
+        http_response_code($status);
+        header('Content-Type: application/json; charset=UTF-8');
+        echo json_encode(['ok' => $ok, 'message' => $message], JSON_UNESCAPED_UNICODE);
+        exit;
     }
 
     public static function takeCaptureFlash(): array
@@ -89,10 +138,12 @@ final class PinboardController
                 $result = $service->register($this->userId(), $id, $row);
                 if ($result['saved']) {
                     $saved++;
-                    $text = trim($row['text']);
                     try {
-                        if ($row['type'] === 'todo' && (new PinboardRepository())->shouldSuggestRecurring($this->userId(), $text, date('Y-m-d', strtotime('-29 days')))) {
-                            $suggestions[$text] = $text;
+                        if ($row['type'] === 'todo') {
+                            $text = trim($row['text']);
+                            if ((new PinboardRepository())->shouldSuggestRecurring($this->userId(), $text, date('Y-m-d', strtotime('-29 days')))) {
+                                $suggestions[$text] = $text;
+                            }
                         }
                     } catch (Throwable $exception) {
                         error_log('[pinboard] recurring suggestion failed' . \App\Core\SecurityLog::exceptionDetails($exception));
@@ -115,7 +166,10 @@ final class PinboardController
         $_SESSION['pinboard_notice'] = $saved > 0 || $errorCount > 0
             ? "등록 {$saved}개 · 확인 필요 {$errorCount}개"
             : '등록할 미분류 기록을 선택해 주세요.';
-        $this->redirect('/pinboard?review=1&page=' . $page);
+        $manual = ($_POST['classification_mode'] ?? '') === 'manual';
+        $query = $manual ? '?page=' . $page : '?review=1&page=' . $page;
+        if ($manual && $errorCount > 0) $query .= '&entry=' . (int) array_key_first($failed);
+        $this->redirect('/pinboard' . $query);
     }
 
     public function recurring(): void
@@ -132,13 +186,46 @@ final class PinboardController
         $this->redirect('/pinboard');
     }
 
+    public function changeEntryStatus(): void
+    {
+        $this->checkCsrf();
+        $id = filter_var($_POST['entry_id'] ?? null, FILTER_VALIDATE_INT);
+        $action = $_POST['action'] ?? '';
+        $tab = match ($action) {
+            'restore_deleted' => 'deleted',
+            'restore_cancelled' => 'cancelled',
+            default => 'current',
+        };
+        $updated = false;
+        if ($id !== false && $id > 0) {
+            try {
+                $repository = new PinboardRepository();
+                $updated = match ($action) {
+                    'deleted', 'cancelled' => $repository->dismiss($this->userId(), $id, $action),
+                    'restore_deleted', 'restore_cancelled' => $repository->restore($this->userId(), $id, $tab),
+                    default => false,
+                };
+            } catch (Throwable $exception) {
+                error_log('[pinboard] status change failed' . \App\Core\SecurityLog::exceptionDetails($exception));
+            }
+        }
+        if ($updated) unset($_SESSION['pinboard_failed'][$id]);
+        $_SESSION['pinboard_notice'] = $updated ? match ($action) {
+            'deleted' => '핀보드 기록을 삭제했어요.',
+            'cancelled' => '핀보드 기록의 분류를 취소했어요.',
+            default => '현재 목록으로 되돌렸어요.',
+        } : '기록 상태를 변경하지 못했어요.';
+        $this->redirect($tab === 'current' ? '/pinboard' : '/pinboard?tab=history');
+    }
+
     private function reviewDraft(array $row, bool $checked, ?string $error = null): array
     {
         $draft = ['checked' => $checked];
         if ($error !== null) $draft['error'] = $error;
-        foreach (['type', 'text', 'date', 'start', 'end', 'repeats_yearly'] as $field) {
-            if (is_string($row[$field] ?? null)) $draft[$field] = mb_substr($row[$field], 0, 1000);
+        foreach (['type', 'text', 'date', 'start', 'end', 'repeats_yearly', 'importance', 'goal_id', 'calendar_tag_id', 'memo', 'memo_content'] as $field) {
+            if (is_string($row[$field] ?? null)) $draft[$field] = mb_substr($row[$field], 0, $field === 'memo_content' ? 10000 : 1000);
         }
+        if (!isset(PinboardService::TYPES[$draft['type'] ?? ''])) unset($draft['type']);
         return $draft;
     }
 

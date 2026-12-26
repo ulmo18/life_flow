@@ -79,14 +79,41 @@ $since = (new DateTimeImmutable())->modify('-29 days')->format('Y-m-d');
 checkFeature($repo->shouldSuggestRecurring($owner, '분리수거', $since) && !$repo->shouldSuggestRecurring($other, '분리수거', $since), 'Recurring suggestion uses owned records');
 checkFeature($todoService->createRecurring($owner, ['title' => '분리수거'])['ok'], 'Accept recurring suggestion');
 checkFeature(!$repo->shouldSuggestRecurring($owner, '분리수거', $since), 'Existing template suppresses suggestion');
+$goalService = new App\Services\GoalService();
+$fixtureGoal = $goalService->createGoal($owner, $goalService->validateInput([
+    'title' => '연결 목표', 'goal_type' => 'bucket',
+], $owner)['data']);
+checkFeature($fixtureGoal !== null, 'Connected Goal fixture');
+$calendar = new App\Models\CalendarRepository();
+$tagId = (int) $calendar->listCalendarTags($owner)[0]['id'];
 foreach (array_keys(App\Services\PinboardService::TYPES) as $type) {
     $repo->capture($owner, '원문', 'Asia/Seoul');
     $row = $repo->pending($owner, 1)[0];
     $draft = ['type' => $type, 'text' => '테스트 ' . $type, 'date' => date('Y-m-d'), 'start' => 60, 'end' => 66];
+    $draft += [
+        'importance' => 'A', 'goal_id' => (string) $fixtureGoal,
+        'calendar_tag_id' => (string) $tagId, 'memo' => '일정 메모',
+        'memo_content' => '편집한 메모 본문',
+    ];
     checkFeature(!$service->register($other, (int) $row['id'], $draft)['saved'], 'Foreign registration blocked');
     checkFeature($service->register($owner, (int) $row['id'], $draft)['saved'], 'Register ' . $type);
     checkFeature(!$service->register($owner, (int) $row['id'], $draft)['saved'], 'Duplicate registration blocked');
 }
+$dayId = (int) $calendar->getOrCreateDay($owner, date('Y-m-d'))['id'];
+foreach (['테스트 todo', '테스트 plan'] as $title) {
+    $items = array_values(array_filter($calendar->getDailyPlanItems($owner, $dayId, true), static fn(array $item): bool => $item['title'] === $title));
+    checkFeature(count($items) === 1 && $items[0]['importance'] === 'A' && (int) $items[0]['goal_id'] === $fixtureGoal, 'Save importance and Goal for ' . $title);
+}
+$actual = $calendar->getActualEvents($owner, $dayId)[0];
+checkFeature((int) $actual['calendar_tag_id'] === $tagId && $actual['memo'] === '일정 메모', 'Save actual tag and memo');
+$memos = (new App\Models\MemoRepository())->listForDate($owner, date('Y-m-d'));
+checkFeature(in_array('편집한 메모 본문', array_column($memos, 'content'), true), 'Save edited memo body');
+$db->prepare('INSERT INTO pinboard_entries (user_id, content, captured_at, captured_timezone, processed_at) VALUES (?, ?, ?, ?, ?)')
+    ->execute([$owner, '이전 반영 기록', '2026-01-01 00:00:00', 'Asia/Seoul', '2026-01-01 01:00:00']);
+$legacy = array_values(array_filter($repo->history($owner, 'applied', 1), static fn(array $entry): bool => $entry['content'] === '이전 반영 기록'));
+checkFeature(count($legacy) === 1 && $legacy[0]['target_type'] === null, 'Legacy processed entries remain in applied history');
+$legacyId = (int) $legacy[0]['id'];
+checkFeature(!$repo->restore($owner, $legacyId, 'deleted'), 'Applied entries cannot be restored as deleted');
 $repo->capture($owner, '겹치는 일정', 'Asia/Seoul');
 $row = $repo->pending($owner, 1)[0];
 try {

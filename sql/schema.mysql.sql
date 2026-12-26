@@ -681,6 +681,26 @@ CREATE TABLE IF NOT EXISTS `routine_logs` (
     ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS routine_todo_templates (
+  routine_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+  effective_from DATE NOT NULL,
+  is_indefinite TINYINT NOT NULL DEFAULT 0,
+  importance CHAR(1) NOT NULL DEFAULT 'D',
+  start_index SMALLINT NULL,
+  end_index SMALLINT NULL,
+  FOREIGN KEY (routine_id) REFERENCES routines(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS routine_todo_occurrences (
+  routine_id BIGINT UNSIGNED NOT NULL,
+  occurrence_date DATE NOT NULL,
+  item_id BIGINT UNSIGNED NOT NULL UNIQUE,
+  PRIMARY KEY (routine_id, occurrence_date),
+  FOREIGN KEY (routine_id) REFERENCES routines(id) ON DELETE CASCADE,
+  FOREIGN KEY (item_id) REFERENCES daily_plan_items(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+
 CREATE TABLE IF NOT EXISTS `retrospect_settings` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `user_id` BIGINT UNSIGNED NOT NULL,
@@ -743,6 +763,7 @@ CREATE TABLE IF NOT EXISTS `retrospect_try_event_links` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `retrospect_report_plan_items` (
+  `is_routine_snapshot` TINYINT NOT NULL DEFAULT 0,
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `report_id` BIGINT UNSIGNED NOT NULL,
   `plan_group_id` BIGINT UNSIGNED NULL,
@@ -923,4 +944,11 @@ CREATE TABLE IF NOT EXISTS pinboard_entries (
     processed_at DATETIME NULL,
     INDEX idx_pinboard_user_pending (user_id, processed_at, id),
     FOREIGN KEY (user_id) REFERENCES `user`(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS pinboard_entry_history (
+    entry_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+    outcome VARCHAR(16) NOT NULL,
+    target_type VARCHAR(16) NULL,
+    FOREIGN KEY (entry_id) REFERENCES pinboard_entries(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

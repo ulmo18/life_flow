@@ -1,5 +1,11 @@
 # Database Migrations
 
+## Routine to-dos
+
+For routine labels in newly published Retrospects, also apply `sql/migration.retrospect_routine_schedule.mysql.sql` once after backup and before publishing with the updated app. SQLite bootstrap adds the same snapshot column. Existing published records keep their original classification.
+
+Apply `sql/migration.routine_todos.mysql.sql` to an existing MySQL/MariaDB database before deploying routine to-dos. It creates two tables and leaves existing task rows, routine logs and published snapshots intact. The current SQLite schema and SQLite bootstrap create the same tables. The first eligible local-day view enrolls existing active routines from that date forward. Test the migration with a copy of the production schema before deployment.
+
 ## Login attempt limits
 
 Before deploying the login limiter to an existing MySQL/MariaDB database, apply `sql/migration.login_rate_limits.mysql.sql`; the migration creates only a new rate-limit table and can be reapplied safely. New MySQL and SQLite schemas include it; existing SQLite installs create it through the schema bootstrap. The application fails closed with a generic message if the rate-limit store is unavailable. The limiter stores SHA-256 digests of bucket identifiers, not raw email addresses or IPs; digests are not encryption and may be guessable. Old buckets are opportunistically removed after 24 hours.
@@ -158,3 +164,5 @@ Apply `sql/migration.saved_locations.mysql.sql` on existing MySQL installs for o
 ## 핀보드와 개인 기념일 추가 테이블
 
 기존 MySQL 환경에는 `sql/migration.pinboard_anniversaries.mysql.sql`을 새 코드 배포 전에 적용한다. 마이그레이션은 두 테이블을 추가하며 기존 기록은 변환하지 않는다. SQLite는 앱 시작 시 기존 스키마 초기화가 테이블을 추가하며, 별도 적용 시에는 같은 이름의 SQLite 마이그레이션을 사용한다.
+
+핀보드 이력 배포 전에 기존 MySQL/MariaDB 환경에 `sql/migration.pinboard_history.mysql.sql`을 적용한다. 이 스크립트는 이력 테이블만 추가한다. SQLite는 스키마 초기화에서 추가하며, 수동 적용에는 `sql/migration.pinboard_history.sqlite.sql`을 사용한다. 종전 분류가 완료된 기록은 반영 이력에 포함된다.

@@ -2,6 +2,9 @@
         <footer class="site-footer">
             <div class="site-footer-inner muted">
                 © <?= date('Y') ?> LifeFlow
+                <?php if (!empty($deployVersion)): ?>
+                    <small class="site-footer-version">version <?= e($deployVersion) ?></small>
+                <?php endif; ?>
             </div>
         </footer>
     <?php endif; ?>
@@ -12,9 +15,9 @@
                     <span class="bottom-nav-icon" aria-hidden="true">▥</span>
                     <span><?= e(t('nav.retrospect')) ?></span>
                 </a>
-                <a class="bottom-nav-item" href="/routine" <?= ($currentPath ?? '') === '/routine' ? 'aria-current="page"' : '' ?>>
+                <a class="bottom-nav-item" href="/manage/routines" <?= in_array($currentPath ?? '', ['/routine', '/manage/routines'], true) ? 'aria-current="page"' : '' ?>>
                     <span class="bottom-nav-icon" aria-hidden="true">✓</span>
-                    <span><?= e(t('nav.today_routine')) ?></span>
+                    <span><?= e(t('nav.routine')) ?></span>
                 </a>
                 <a class="bottom-nav-item" href="/todo" <?= ($currentPath ?? '') === '/todo' ? 'aria-current="page"' : '' ?>>
                     <span class="bottom-nav-icon" aria-hidden="true">□</span>
@@ -24,10 +27,18 @@
                     <span class="bottom-nav-icon" aria-hidden="true">▦</span>
                     <span><?= e(t('nav.schedule')) ?></span>
                 </a>
+                <a class="bottom-nav-item" href="/pinboard" data-pinboard-quick-open aria-haspopup="dialog" aria-controls="pinboardQuickSheet" <?= ($currentPath ?? '') === '/pinboard' ? 'aria-current="page"' : '' ?>>
+                    <svg class="bottom-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M8 9h8m-8 4h8m-8 4h5"/></svg>
+                    <span><?= e(t('nav.pinboard')) ?></span>
+                </a>
             </nav>
         </div>
     <?php endif; ?>
 </div>
+<?php if ($showAppChrome ?? false): ?>
+    <?php require __DIR__ . '/../components/pinboard-quick-sheet.php'; ?>
+    <script defer src="/assets/js/components/pinboard-quick-sheet.js?v=<?= e((string) filemtime(__DIR__ . '/../../../public/assets/js/components/pinboard-quick-sheet.js')) ?>"></script>
+<?php endif; ?>
 <?php require __DIR__ . '/../components/toast.php'; ?>
 <div class="ui-layer" id="lifeFlowUiLayer" hidden>
     <div class="ui-overlay" data-ui-close></div>

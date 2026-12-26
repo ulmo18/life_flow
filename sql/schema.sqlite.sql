@@ -482,6 +482,23 @@ CREATE TABLE IF NOT EXISTS routine_logs (
 CREATE INDEX IF NOT EXISTS idx_routine_logs_user_date ON routine_logs(user_id, log_date);
 CREATE INDEX IF NOT EXISTS idx_routine_logs_done ON routine_logs(is_done);
 
+CREATE TABLE IF NOT EXISTS routine_todo_templates (
+  routine_id INTEGER PRIMARY KEY REFERENCES routines(id) ON DELETE CASCADE,
+  effective_from TEXT NOT NULL,
+  is_indefinite INTEGER NOT NULL DEFAULT 0,
+  importance TEXT NOT NULL DEFAULT 'D',
+  start_index INTEGER NULL,
+  end_index INTEGER NULL
+);
+
+CREATE TABLE IF NOT EXISTS routine_todo_occurrences (
+  routine_id INTEGER NOT NULL REFERENCES routines(id) ON DELETE CASCADE,
+  occurrence_date TEXT NOT NULL,
+  item_id INTEGER NOT NULL UNIQUE REFERENCES daily_plan_items(id) ON DELETE CASCADE,
+  PRIMARY KEY (routine_id, occurrence_date)
+);
+
+
 CREATE TABLE IF NOT EXISTS retrospect_settings (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL,
@@ -535,6 +552,7 @@ CREATE TABLE IF NOT EXISTS retrospect_try_event_links (
 );
 
 CREATE TABLE IF NOT EXISTS retrospect_report_plan_items (
+  is_routine_snapshot INTEGER NOT NULL DEFAULT 0,
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   report_id INTEGER NOT NULL,
   plan_group_id INTEGER NULL,
@@ -793,3 +811,9 @@ CREATE TABLE IF NOT EXISTS pinboard_entries (
     processed_at TEXT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_pinboard_user_pending ON pinboard_entries(user_id, processed_at, id);
+
+CREATE TABLE IF NOT EXISTS pinboard_entry_history (
+    entry_id INTEGER PRIMARY KEY REFERENCES pinboard_entries(id) ON DELETE CASCADE,
+    outcome TEXT NOT NULL,
+    target_type TEXT NULL
+);

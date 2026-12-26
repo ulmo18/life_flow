@@ -31,8 +31,8 @@
     if (open && searchPanel.hidden === false) return;
     if (!open && searchPanel.hidden) return;
     if (open) {
+      searchReturnFocus = toggleButtons.find(button => button.getAttribute('aria-expanded') === 'true') || null;
       setMenu(false);
-      searchReturnFocus = document.activeElement;
       searchInertStates = Array.from(appShell?.children || []).filter(element => element !== siteHeader && element !== searchBackdrop).map(element => [element, element.inert]);
       searchInertStates.forEach(([element]) => { element.inert = true; });
     } else {

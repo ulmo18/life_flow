@@ -8,6 +8,7 @@
                 <div class="report-schedule-title">
                     <?php if ($item['kind'] === 'plan'): ?><span class="report-importance importance-<?= e(strtolower((string) $item['importance'])) ?>" aria-label="중요도 <?= e((string) $item['importance']) ?>"><?= e((string) $item['importance']) ?></span><?php endif; ?>
                     <strong><?= e((string) $item['title']) ?></strong>
+                    <?php if (!empty($item['isRoutine'])): ?><small class="muted">루틴</small><?php endif; ?>
                 </div>
                 <?php if ($item['kind'] === 'plan'): ?>
                     <p>계획 <?= e((string) $item['planTimeRange']) ?><?php if (($item['planDurationLabel'] ?? null) !== null): ?> · <?= e((string) $item['planDurationLabel']) ?><?php endif; ?></p>

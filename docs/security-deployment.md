@@ -44,6 +44,12 @@ Apache용 `.htaccess`는 `.env` 계열과 일반적인 DB 덤프·로그·백업
 
 HTTPS 요청의 세션 및 로그인 유지 쿠키에는 Secure가 적용된다. 신뢰 프록시와 HTTPS 설정을 바꾼 뒤에는 로그인, 자동 로그인, 로그아웃 및 Google 로그인과 지도 기능을 실제 배포 경로에서 확인한다. Android WebView와 외부 연동도 별도 확인이 필요하다. 로그인 제한의 IP 기준은 별도의 서버 측 IP 설정이 없다면 프록시 주소일 수 있으므로 운영 구성에 맞게 확인한다.
 
+## 로그인 화면에서 배포 버전 확인
+
+GitHub Actions가 Cafe24에 업로드할 커밋을 `config/deploy-version.php`에 기록한다. 일반 `/login`의 하단 저작권 문구 옆에 `version <커밋 앞 12자리>`를 옅은 글씨로 표시한다. 이 표시는 누구나 확인할 수 있으며 확인 코드나 환경 변수 설정은 필요 없다. 버전 파일이 없으면 표시를 생략한다.
+
+배포 후 운영 로그인 화면의 버전을 성공한 GitHub Actions 배포의 커밋과 대조한다. 개발 환경에서 확인하려면 로컬 `config/deploy-version.php`에 `<?php return ['commit' => '1234567890abcdef'];`처럼 기록하고 `http://localhost:8080/login`을 연다. 로컬 버전 파일은 Git에서 제외한다.
+
 ## Google 계정 연결
 
 Cafe24 웹 루트가 프로젝트가 배포된 `/www`인 경우 루트 `.htaccess`가 `/assets/…`와 `/auth/google/login.php`를 `public/`의 해당 파일로 내부 연결한다. 웹 루트가 `public/`인 환경에서는 파일이 기존 공개 주소에서 직접 제공된다. 배포 후 `/assets/css/app.css`의 HTTP 200 및 CSS 응답과 Google 로그인 시작 주소의 리디렉션을 확인한다.

@@ -165,6 +165,9 @@ final class AuthController
 
     public function showLogin(): void
     {
+        $path = dirname(__DIR__, 2) . '/config/deploy-version.php';
+        $version = is_file($path) ? require $path : null;
+        $commit = is_array($version) ? ($version['commit'] ?? null) : null;
         $this->render('auth/login', [
             'errors' => $_SESSION['errors'] ?? [],
             'old' => $_SESSION['old'] ?? [],
@@ -172,6 +175,9 @@ final class AuthController
             'csrfToken' => Csrf::token(),
             'googleConfigured' => $this->googleOAuthService->isConfigured(),
             'recentLoginMethod' => $this->getRecentLoginMethod(),
+            'deployVersion' => is_string($commit) && preg_match('/\A[a-f0-9]{12,40}\z/', $commit) === 1
+                ? substr($commit, 0, 12)
+                : null,
         ]);
 
         unset($_SESSION['errors'], $_SESSION['old'], $_SESSION['flash_success']);

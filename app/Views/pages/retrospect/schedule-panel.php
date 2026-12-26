@@ -28,6 +28,7 @@
                                         <td><span class="retrospect-link-state" aria-label="<?= $item['kind'] === 'actual' ? (!empty($item['linkAmbiguous']) ? '연결 블록 미확인' : '계획 외 일정') : (!empty($item['isLinked']) ? '실제 일정 연결됨' : '실제 일정 미연결') ?>"><?= $item['kind'] === 'actual' ? '•' : (!empty($item['isLinked']) ? '☑' : '☐') ?></span></td>
                                         <td>
                                             <button type="button" class="retrospect-table-link retrospect-schedule-title" data-detail-open="schedule-detail-<?= e((string) $index) ?>">
+                                                <?php if (!empty($item['isRoutine'])): ?><small class="muted">루틴</small><?php endif; ?>
                                                 <span><?php if ($item['kind'] === 'plan'): ?><b><?= e((string) $item['importance']) ?></b><?php endif; ?><span class="<?= !empty($item['isLongDuration']) ? 'duration-highlight' : '' ?>"><?= e((string) $item['title']) ?></span></span>
                                                 <small><?= e((string) ($hasActual ? $item['actualTimeRange'] : $item['planTimeRange'])) ?> · <?= e($differenceLabel) ?></small>
                                             </button>

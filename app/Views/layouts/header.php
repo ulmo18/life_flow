@@ -37,7 +37,7 @@ $isGoalActive = $currentPath === '/goal';
 $isMemoActive = $currentPath === '/memo';
 $isExecutionEnergyActive = $currentPath === '/execution-energy';
 $isSearchActive = $currentPath === '/search';
-$isDailyPrimaryPage = in_array($currentPath, ['/calendar', '/routine', '/todo', '/retrospect', '/retrospect/report'], true);
+$isDailyPrimaryPage = in_array($currentPath, ['/calendar', '/routine', '/todo', '/retrospect', '/retrospect/report', '/pinboard'], true);
 $isCompactMenuHeader = $currentPath === '/settings' || !empty($headerBackToSettings) || $currentPath === '/dashboard' || $isPlanActive
     || $currentPath === '/manage/routines' || str_starts_with($currentPath, '/manage/routines/')
     || $currentPath === '/goal' || str_starts_with($currentPath, '/goal/')
@@ -61,6 +61,7 @@ if ($showAppChrome) {
         $currentPath === '/search' => t('nav.search'),
         $currentPath === '/tags' => t('nav.tags'),
         $currentPath === '/dashboard' => t('nav.dashboard'),
+        $currentPath === '/pinboard' => t('nav.pinboard'),
         $currentPath === '/settings' => t('common.settings'),
         default => (string) ($title ?? 'LifeFlow'),
     };
@@ -72,9 +73,8 @@ if ($showAppChrome) {
     <header class="site-header<?= $showAppChrome && $isDailyPrimaryPage ? ' is-daily-primary-header' : '' ?><?= $showAppChrome && $isCompactMenuHeader ? ' is-compact-menu-header' : '' ?><?= $showAppChrome && !empty($headerBackToSettings) ? ' has-settings-back' : '' ?>" data-site-header>
         <div class="site-header-inner">
             <?php if ($showAppChrome && !empty($headerBackToSettings)): ?><a class="header-settings-back" href="/settings" aria-label="<?= e(t('settings.back')) ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></a><?php endif; ?>
-            <?php if ($showAppChrome && $isRoutineManageActive): ?><?php require __DIR__ . '/../components/routine-month-navigation.php'; ?><?php elseif ($showAppChrome): ?><a class="site-brand" href="/dashboard"><?= e($headerContextLabel) ?></a><?php else: ?><h1 class="site-brand"><a href="/dashboard">LifeFlow</a></h1><?php endif; ?>
+            <?php if ($showAppChrome && $isRoutineManageActive): ?><?php require __DIR__ . '/../components/routine-month-navigation.php'; ?><?php elseif ($showAppChrome): ?><span class="site-brand"><?= e($headerContextLabel) ?></span><?php else: ?><h1 class="site-brand">LifeFlow</h1><?php endif; ?>
             <?php if ($showAppChrome): ?>
-                <a class="site-header-pinboard btn btn-ghost" href="/pinboard">핀보드</a>
                 <?php if (is_array($headerGuidance ?? null) && !empty($headerGuidance['message'])): ?>
                     <div class="site-header-guidance">
                         <?php if (($headerGuidance['kind'] ?? '') === 'retrospect' && !empty($headerGuidance['href'])): ?>
@@ -109,9 +109,6 @@ if ($showAppChrome) {
                     <button class="header-search-close" type="button" aria-label="<?= e(t('search.close')) ?>" data-header-search-close>×</button>
                 </form>
                 <div class="site-header-actions">
-                    <button class="header-search-toggle" type="button" aria-label="<?= e(t('search.open')) ?>" aria-controls="headerSearchPanel" aria-expanded="false" data-header-search-toggle>
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"></circle><path d="m16 16 4 4"></path></svg>
-                    </button>
                     <button
                         class="menu-toggle"
                         type="button"
@@ -133,12 +130,17 @@ if ($showAppChrome) {
         <div class="app-overlay" data-menu-close hidden></div>
         <aside class="app-aside" id="appAside" aria-label="<?= e(t('nav.primary')) ?>" aria-hidden="true">
             <div class="app-aside-header">
-                <a
-                    class="aside-settings-link"
-                    href="/settings"
-                    aria-label="<?= e(t('common.settings')) ?>"
-                    <?= $currentPath === '/settings' ? 'aria-current="page"' : '' ?>
-                >&#9881;</a>
+                <div class="aside-header-actions">
+                    <a
+                        class="aside-settings-link"
+                        href="/settings"
+                        aria-label="<?= e(t('common.settings')) ?>"
+                        <?= $currentPath === '/settings' ? 'aria-current="page"' : '' ?>
+                    >&#9881;</a>
+                    <button class="aside-settings-link header-search-toggle" type="button" aria-label="<?= e(t('search.open')) ?>" aria-controls="headerSearchPanel" aria-expanded="false" data-header-search-toggle>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>
+                    </button>
+                </div>
                 <button class="aside-close" type="button" aria-label="<?= e(t('common.menu_close')) ?>" data-menu-close>×</button>
             </div>
             <section class="aside-user" aria-label="로그인 회원 정보">
@@ -158,15 +160,18 @@ if ($showAppChrome) {
                 </div>
                 <div class="aside-nav-group">
                     <span class="aside-nav-label"><?= e(t('nav.manage')) ?></span>
-                    <a href="/plan" <?= $isPlanActive ? 'aria-current="page"' : '' ?>><?= e(t('nav.recurring_plan')) ?></a>
-                    <a href="/manage/routines" <?= $isRoutineManageActive ? 'aria-current="page"' : '' ?>><?= e(t('nav.routine_manage')) ?></a>
+                    <a href="/pinboard" <?= $currentPath === '/pinboard' ? 'aria-current="page"' : '' ?>><?= e(t('nav.pinboard')) ?></a>
+                    <a href="/calendar" <?= $isCalendarActive ? 'aria-current="page"' : '' ?>><?= e(t('nav.schedule')) ?></a>
+                    <a href="/todo" <?= $currentPath === '/todo' ? 'aria-current="page"' : '' ?>><?= e(t('nav.todo')) ?></a>
+                    <a href="/manage/routines" <?= $isRoutineManageActive || $isRoutineActive ? 'aria-current="page"' : '' ?>><?= e(t('nav.routine')) ?></a>
+                    <a href="/retrospect" <?= $isRetrospectActive ? 'aria-current="page"' : '' ?>><?= e(t('nav.retrospect')) ?></a>
                     <a href="/goal" <?= $isGoalActive ? 'aria-current="page"' : '' ?>><?= e(t('nav.goal')) ?></a>
-                    <a href="/execution-energy" <?= $isExecutionEnergyActive ? 'aria-current="page"' : '' ?>><?= e(t('nav.execution_energy_manage')) ?></a>
+                    <a href="/memo" <?= $isMemoActive ? 'aria-current="page"' : '' ?>><?= e(t('nav.memo')) ?></a>
                 </div>
                 <div class="aside-nav-group">
                     <span class="aside-nav-label"><?= e(t('nav.tools')) ?></span>
-                    <a href="/memo" <?= $isMemoActive ? 'aria-current="page"' : '' ?>><?= e(t('nav.memo')) ?></a>
-                    <a href="/search" <?= $isSearchActive ? 'aria-current="page"' : '' ?>><?= e(t('nav.search')) ?></a>
+                    <a href="/plan" <?= $isPlanActive ? 'aria-current="page"' : '' ?>><?= e(t('nav.recurring_plan')) ?></a>
+                    <a href="/execution-energy" <?= $isExecutionEnergyActive ? 'aria-current="page"' : '' ?>><?= e(t('nav.execution_energy_manage')) ?></a>
                     <a href="/tags" <?= $currentPath === '/tags' ? 'aria-current="page"' : '' ?>><?= e(t('nav.tags')) ?></a>
                 </div>
             </nav>

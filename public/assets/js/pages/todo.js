@@ -7,6 +7,21 @@
   const endInput = timeForm?.querySelector('select[name="end_index"]');
   const message = document.querySelector('[data-todo-time-message]');
   const createLayer = document.querySelector('[data-todo-create-layer]');
+  const routineCheckbox = createLayer?.querySelector('[data-todo-create-routine]');
+  const routinePeriod = createLayer?.querySelector('[data-todo-routine-period]');
+  if (routineCheckbox && routinePeriod) {
+    const start = routinePeriod.querySelector('[name="routine_start_date"]');
+    const end = routinePeriod.querySelector('[name="routine_end_date"]');
+    const notice = routinePeriod.querySelector('[data-todo-routine-long-period]');
+    const syncRoutinePeriod = () => {
+      routinePeriod.hidden = routinePeriod.disabled = !routineCheckbox.checked;
+      end.min = start.value;
+      const days = (Date.parse(end.value) - Date.parse(start.value)) / 86400000 + 1;
+      notice.hidden = !(days >= 90);
+    };
+    [routineCheckbox, start, end].forEach(input => input.addEventListener('change', syncRoutinePeriod));
+    syncRoutinePeriod();
+  }
   const recurringLayer = document.querySelector('[data-todo-recurring-layer]');
   const recurringForm = document.querySelector('[data-todo-recurring-form]');
   const recurringDelete = document.querySelector('[data-recurring-delete]');
@@ -232,6 +247,11 @@
     document.body.classList.add('is-menu-open');
     window.setTimeout(() => document.getElementById('todoCreateTitle')?.focus(), 0);
   }));
+  if (routineCheckbox && new URLSearchParams(window.location.search).get('create') === 'routine') {
+    routineCheckbox.checked = true;
+    routineCheckbox.dispatchEvent(new Event('change'));
+    document.querySelector('[data-todo-create-open]')?.click();
+  }
   function closeCreate() {
     if (!createLayer) return;
     createLayer.hidden = true;
@@ -416,15 +436,25 @@
   let todoSortMode = 'importance';
   function sortTodoRows() {
     if (!todoSortList) return;
-    const rank = row => todoSortMode === 'status'
-      ? (todoStatusOrder[row.querySelector('[data-todo-block-status]')?.dataset.savedStatus] ?? 6)
-      : (todoImportanceOrder[row.dataset.sortImportance] ?? 4);
+    const rank = row => {
+      const status = row.querySelector('[data-todo-block-status]')?.dataset;
+      const importanceRank = todoImportanceOrder[row.dataset.sortImportance] ?? 4;
+      const statusRank = todoStatusOrder[status?.savedStatus] ?? 6;
+      const typeRank = status?.isRoutine === '1' ? 0 : 1;
+      return todoSortMode === 'type'
+        ? [typeRank, statusRank, importanceRank]
+        : [importanceRank, statusRank, typeRank];
+    };
     const ordered = todoSortRows.map((row, index) => ({row, index}));
-    ordered.sort((left, right) => rank(left.row) - rank(right.row) || left.index - right.index);
+    ordered.sort((left, right) => {
+      const a = rank(left.row);
+      const b = rank(right.row);
+      return a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || left.index - right.index;
+    });
     ordered.forEach(({row}) => todoSortList.append(row));
   }
   todoSortButtons.forEach(button => button.addEventListener('click', () => {
-    todoSortMode = button.dataset.todoSort === 'status' ? 'status' : 'importance';
+    todoSortMode = button.dataset.todoSort === 'type' ? 'type' : 'importance';
     todoSortButtons.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
     sortTodoRows();
   }));
@@ -488,8 +518,11 @@
     statusLoadVersion++;
   }
   function updateStatusOptions() {
+    statusLayer?.querySelector('.ui-status-row')?.toggleAttribute('data-routine-status', statusTrigger?.dataset.isRoutine === '1');
     statusOptions.forEach(option => {
-      option.disabled = statusSaving || statusTrigger?.dataset.statusEditable === '0';
+      option.hidden = statusTrigger?.dataset.isRoutine === '1'
+        && !['pending', 'completed', 'cancelled'].includes(option.dataset.todoStatusOption);
+      option.disabled = option.hidden || statusSaving || statusTrigger?.dataset.statusEditable === '0';
       option.setAttribute('aria-pressed', String(option.dataset.todoStatusOption === (selectedStatus || statusTrigger?.dataset.savedStatus)));
     });
     updateStatusDraft();

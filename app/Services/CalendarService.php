@@ -13,7 +13,6 @@ use DateTimeImmutable;
 final class CalendarService
 {
     private CalendarRepository $calendarRepository;
-    private RoutineService $routineService;
     private RetrospectService $retrospectService;
     private GoalService $goalService;
     private CalendarTagService $calendarTagService;
@@ -24,7 +23,6 @@ final class CalendarService
     public function __construct()
     {
         $this->calendarRepository = new CalendarRepository();
-        $this->routineService = new RoutineService();
         $this->retrospectService = new RetrospectService();
         $this->goalService = new GoalService();
         $this->calendarTagService = new CalendarTagService();
@@ -37,6 +35,7 @@ final class CalendarService
     public function getDayViewData(int $userId, ?string $requestedDate, array $notificationSettings = []): array
     {
         $date = $this->normalizeDate($requestedDate);
+        (new RoutineTodoService())->ensureToday($userId, $date);
         $day = $this->calendarRepository->getOrCreateDay($userId, $date);
         $selectedPlanGroupId = isset($day['plan_group_id']) ? (int) $day['plan_group_id'] : null;
         $actualEvents = $this->calendarRepository->getActualEvents($userId, (int) $day['id']);
@@ -79,7 +78,6 @@ final class CalendarService
             'date' => $date,
             'todayDate' => date('Y-m-d'),
             'todayReviewPending' => ($todayReport['status'] ?? '') !== 'submitted',
-            'canEditRoutines' => $date === date('Y-m-d'),
             'dateTitle' => $this->formatDateTitle($date),
             'dateSubTitle' => $this->formatDateSubTitle($date, $dateMeta),
             'dateClass' => $this->dateClass($date, $dateMeta),
@@ -114,7 +112,6 @@ final class CalendarService
             'standaloneMemoGroups' => $this->buildStandaloneMemoGroups((new MemoRepository())->listForDate($userId, $date), $actualEvents),
             'unscheduledEvents' => $this->buildUnscheduledEvents($actualEvents),
             'hasLinkedActualEvents' => $this->hasLinkedActualEvents($actualEvents),
-            'routines' => $this->routineService->getCalendarRoutines($userId, $date),
             'retrospectPreview' => $this->retrospectService->getLatestPublishedReportData($userId),
             'headerGuidance' => $this->buildHeaderGuidance(
                 $date,
@@ -176,7 +173,6 @@ final class CalendarService
         $dailyPlanItemId = filter_var($input['daily_plan_item_id'] ?? null, FILTER_VALIDATE_INT);
         $calendarTagId = filter_var($input['calendar_tag_id'] ?? null, FILTER_VALIDATE_INT);
         $memo = trim((string) ($input['memo'] ?? ''));
-        $routineIds = $this->normalizeRoutineIds($input['routine_ids'] ?? []);
         $sourceEventId = filter_var($input['source_event_id'] ?? null, FILTER_VALIDATE_INT);
         $energyValidation = $this->executionEnergyService->validateEventSetting($userId, $input);
         $wellnessValidation = $this->wellnessService->validateEventRecord($input);
@@ -218,7 +214,6 @@ final class CalendarService
                 'dailyPlanItemId' => $scheduleType === 'timed' && $dailyPlanItemId !== false && $dailyPlanItemId > 0 ? $dailyPlanItemId : null,
                 'calendarTagId' => $calendarTagId === false || $calendarTagId <= 0 ? null : $calendarTagId,
                 'memo' => $memo,
-                'routineIds' => $scheduleType === 'timed' ? $routineIds : [],
                 'sourceEventId' => $scheduleType === 'timed' && $sourceEventId !== false && $sourceEventId > 0
                     ? (int) $sourceEventId
                     : null,
@@ -240,7 +235,6 @@ final class CalendarService
         $dailyPlanItemId = filter_var($input['daily_plan_item_id'] ?? null, FILTER_VALIDATE_INT);
         $calendarTagId = filter_var($input['calendar_tag_id'] ?? null, FILTER_VALIDATE_INT);
         $memo = trim((string) ($input['memo'] ?? ''));
-        $routineIds = $this->normalizeRoutineIds($input['routine_ids'] ?? []);
         $energyValidation = $this->executionEnergyService->validateEventSetting($userId, $input);
         $wellnessValidation = $this->wellnessService->validateEventRecord($input);
         $location = (new LocationService())->validate($input['location_json'] ?? null);
@@ -281,7 +275,6 @@ final class CalendarService
                 'dailyPlanItemId' => $scheduleType === 'timed' && $dailyPlanItemId !== false && $dailyPlanItemId > 0 ? $dailyPlanItemId : null,
                 'calendarTagId' => $calendarTagId === false || $calendarTagId <= 0 ? null : $calendarTagId,
                 'memo' => $memo,
-                'routineIds' => $scheduleType === 'timed' ? $routineIds : [],
                 'energySetting' => $energyValidation['data'],
                 'wellnessRecord' => $scheduleType === 'timed' ? $wellnessValidation['data'] : null,
             ],
@@ -325,9 +318,6 @@ final class CalendarService
                 (string) $data['date'],
                 $data['wellnessRecord'] ?? null
             );
-            foreach (($data['routineIds'] ?? []) as $routineId) {
-                $this->routineService->markDoneForDate($userId, (int) $routineId, (string) $data['date']);
-            }
         }
 
         return $eventId;
@@ -363,11 +353,6 @@ final class CalendarService
                 (string) $data['date'],
                 $data['wellnessRecord'] ?? null
             );
-        }
-        if ($updated) {
-            foreach (($data['routineIds'] ?? []) as $routineId) {
-                $this->routineService->markDoneForDate($userId, (int) $routineId, (string) $data['date']);
-            }
         }
 
         return $updated;
@@ -961,6 +946,7 @@ final class CalendarService
                 'importance' => $importance,
                 'importanceBadge' => $importance,
                 'todoStatus' => (string) ($block['todo_status'] ?? 'pending'),
+                'isRoutine' => !empty($block['is_routine']),
                 'goalId' => $block['goal_id'] === null ? null : (int) $block['goal_id'],
                 'scheduleType' => $isTimed ? 'timed' : 'unscheduled',
                 'timeRange' => $isTimed
@@ -1020,6 +1006,7 @@ final class CalendarService
                     'importanceBadge' => $importance,
                     'manualStatus' => (string) ($followsTodo ? $block['source_todo_status'] : ($block['manual_status'] ?? 'pending')),
                     'followsTodo' => $followsTodo,
+                    'isRoutine' => !empty($block['is_routine']),
                     'todoStatusEditable' => $followsTodo && $block['source_deleted_at'] === null,
                     'reminderEnabled' => (int) ($block['reminder_enabled'] ?? 0) === 1,
                     'reminderMinutesBefore' => (int) ($block['reminder_minutes_before'] ?? 5),
@@ -1103,24 +1090,6 @@ final class CalendarService
         }
 
         return $items;
-    }
-
-    /** @return array<int, int> */
-    private function normalizeRoutineIds(mixed $value): array
-    {
-        if (!is_array($value)) {
-            return [];
-        }
-
-        $ids = [];
-        foreach ($value as $candidate) {
-            $id = filter_var($candidate, FILTER_VALIDATE_INT);
-            if ($id !== false && $id > 0) {
-                $ids[(int) $id] = (int) $id;
-            }
-        }
-
-        return array_values($ids);
     }
 
     /** @return array<int, array{row: int, col: int, span: int}> */

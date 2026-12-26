@@ -391,6 +391,8 @@ body[data-theme='dark'] .ui-close-button {
 .ui-choice-button:disabled { opacity:.45; cursor:not-allowed; }
 .calendar-block-status-choice .ui-choice-button small { font:inherit; line-height:1.2; }
 .ui-status-row { display:grid; grid-template-columns:repeat(6,minmax(44px,1fr)); gap:clamp(2px,1vw,6px); min-width:0; overflow-x:auto; overscroll-behavior-x:contain; }
+.ui-status-row[data-routine-status] { grid-template-columns:repeat(3,minmax(44px,1fr)); }
+.ui-status-row > [hidden] { display:none !important; }
 .ui-status-row .ui-choice-button { display:grid; place-content:center; gap:2px; min-height:48px; }
 .ui-status-row .ui-choice-button small { font-size:11px; line-height:1.2; font-weight:600; white-space:nowrap; }
 .todo-followup { display:grid; gap:var(--space-2); margin-block:var(--space-3); }

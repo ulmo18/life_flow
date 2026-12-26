@@ -1,5 +1,7 @@
 # To-do Feature Implementation
 
+Create daily routines with `루틴으로 만들기` in the To-do add sheet. Selecting a routine name opens the shared routine editor and saving returns to the selected To-do date. Routine dates and times use the shared sheets. The routine rows show their round, total when applicable, and cumulative completion. Today’s routine state choices are pending, completed and cancelled. Past corrections are made with confirmation in Routine Collection. Importance order compares importance, status, then kind. Routine/schedule order compares kind (routine first), status, then importance. See `routine-feature-implementation.md`.
+
 ## Timed placement reminders
 
 ### Yesterday review and explicit registration
@@ -28,7 +30,7 @@ An item's state button opens a bottom sheet: `V 완료`, `X 취소`, `→ 연기
 
 A To-do receives a brand-color highlighter behind its title when at least one linked Plan block is longer than 60 minutes. Blocks are evaluated individually, not summed; exactly 60 minutes, unplaced items, and estimated duration alone do not trigger it. Legacy timed items without block support use their own time range. A screen-reader-only description identifies the reason.
 
-The tabs switch without navigation or a page reload and support arrow-key navigation. The To-do tab defaults to importance order A, B, C, D and can switch without a reload to status order 미정, 진행 중, 완료, 취소, 연기, 위임. Equal values retain their initial order. A successful status change reapplies the selected order; a failed save leaves it unchanged. The recurring tab count includes only enabled templates; the unused group has its own count.
+The tabs switch without navigation or a page reload and support arrow-key navigation. The To-do tab defaults to importance order A, B, C, D and can switch without a reload to routine/schedule order. Within the requested priority hierarchy, the status order is 미정, 진행 중, 완료, 취소, 연기, 위임. Equal values retain their initial order. A successful status change reapplies the selected order; a failed save leaves it unchanged. The recurring tab count includes only enabled templates; the unused group has its own count.
 
 The `반복 할 일` tab shows the current user's non-deleted reusable templates in vertically stacked `사용` and `미사용` groups. The `미사용` group is initially collapsed and can be opened or closed. Disabled names are struck through, and their editor can switch them back on; enabled items can similarly be switched off. Disabled templates cannot be added to the day's To-dos and are omitted from Calendar placement, without changing existing copies. On today, `사용하기` copies title, importance and eligible Goal into a new, time-unspecified To-do; the action is disabled on other dates. The server verifies ownership and enabled status. The recurring tab's `반복 할 일 추가` button creates a reusable template with title, importance and optional Goal, using the existing hidden default duration. Creation is available on any viewed date, preserves that date and returns to the recurring tab. A failed save leaves the sheet open with an error.
 

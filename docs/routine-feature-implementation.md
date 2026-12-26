@@ -1,5 +1,15 @@
 # Routine Feature Implementation
 
+## Routine collection and dated to-dos
+
+The bottom `루틴` tab opens `/manage/routines`. The selected month shows all intersecting routines with in-progress routines first. State corrections are made directly on the monthly cards. Past changes require confirmation, today's changes save directly, and future states are read-only. Routine management and To-do share the same edit sheet. Dates and times use the common picker sheets. Changing the default time applies to newly created occurrences and future occurrences without a Plan block.
+
+Create a daily routine from the To-do add sheet. A 1–30 day routine materializes eligible dates immediately. A longer period (maximum 365 days) or an indefinite routine materializes only today's occurrence when To-do, Calendar or Routine Collection is viewed. Viewing an old date does not fill missing occurrences. A confirmed past change on or after the routine's transition date creates that date only. Optional routine times use the existing Plan grid and a conflicting placement leaves the occurrence untimed.
+
+The routine/date pair uniquely identifies a dated To-do. Today’s To-do can save pending, completed or cancelled. On those changes and on collection corrections, the To-do and the existing routine log are updated together. Historical logs and published snapshots are retained. The To-do shows its round and cumulative completed days. At 60 completed days it shows `습관`.
+
+Template edits update materialized future rows. Shortening a period removes unused future rows outside the period. A placed row requires a per-row choice before saving. Keeping it detaches it as an ordinary To-do with its blocks. Deleting it removes the planned blocks and clears links on preserved Actuals. See `database-migrations.md` for setup. The sections below also document the legacy daily Routine entry point.
+
 ## Scope
 
 Routine is the habit tracker area. It stores habits a user wants to build, tracks daily execution, and exposes the same execution toggle from both the Routine menu and Calendar routine popup.
@@ -90,8 +100,7 @@ Rules:
 
 ## Management Definitions
 
-- `GET /manage/routines?status=active` includes active routines whose planned end date has not passed, including routines that start in the future.
-- `GET /manage/routines?status=completed` includes manually completed, stopped, and naturally ended active rows. This tab is labeled `완료·종료 루틴` so stopped records are not hidden by wording.
+- `GET /manage/routines?month=YYYY-MM` shows routines in the selected month, including future-start and ended routines in that month.
 - The selected calendar month is carried in `month=YYYY-MM`; state-changing forms preserve the selected status and month on redirect.
 - Habit formation is based on accumulated execution rather than a streak: at least 60 `routine_logs.is_done = 1` rows inside the routine period sets `habitAchieved`.
 - The card summary shows the habit milestone or a streak of at least three days, cumulative completed days, and the selected month's count. It does not show a percentage or progress bar.
@@ -119,7 +128,6 @@ All POST routes require CSRF verification. `POST /routine/toggle` keeps redirect
 - Both views write daily states through `POST /routine/toggle`; Calendar and Retrospect continue using the same endpoint and `routine_logs` rows.
 - Calendar Actual-event entry lists only active routines that are not complete for the selected date. The selector preserves creation order and does not use `reminder_time` for sorting; selected rows are completed on Actual-event save and do not create a persistent event-to-routine relation.
 
-- Routine Management starts with `활성 루틴` and `완료·종료 루틴` tabs followed by previous/next month controls; the former three-column weekly summary remains omitted.
 - The bottom-navigation daily view groups unfinished routines above completed routines in compact tables. Blank and `X` states belong to unfinished; only `O` belongs to completed. Empty groups remain visible with guidance; when all routines are complete, the hopeful completion message appears as plain helper text in the empty unfinished group.
 - Each card shows the routine name, lifecycle badge, optional linked goal, compact achievement summary, and a real monthly calendar. Desktop may place two cards per row; mobile keeps one card per row.
 - Streak labels are not rendered for zero, one, or two days. At least three consecutive days use `🔥 연속 n일`. The displayed text never adds an `어제까지` prefix, while the underlying streak calculation remains unchanged. Streak labels use the warning/attention color family; completed tracker cells remain green so repetition feedback and completion state stay semantically distinct.
@@ -135,7 +143,6 @@ All POST routes require CSRF verification. `POST /routine/toggle` keeps redirect
 - The create sheet shows start date, duration, and end date together. Changing duration recalculates the end date, and selecting an end date recalculates duration; server validation repeats this calculation.
 - The add and edit forms include an optional goal select that only lists active goals.
 - Routine cards place the optional connected-goal label in the upper-right header context, constrain its width, and truncate long goal names so the routine name remains primary.
-- `기록 관리` opens the period bottom sheet. Every month uses the same Monday-first calendar alignment, weekday headers, and leading/trailing placeholders as the card calendar.
 - Completed dates are emphasized, `X` remains visually muted for correction, blank dates remain neutral, and future dates remain visible as read-only planned cells.
 - Today and past period cells can be changed using the same blank, `O`, `X`, blank cycle.
 - Detail and edit actions are compact secondary buttons while retaining at least a 44px mobile touch target; today's tracker cell remains the card's primary action.
@@ -145,7 +152,6 @@ All POST routes require CSRF verification. `POST /routine/toggle` keeps redirect
 - The Calendar routine popup shows only routines active on the selected date.
 - Calendar routine toggles update in place when JavaScript is available and redirect back to the selected calendar date as a fallback.
 - Future Calendar dates do not expose Routine completion controls.
-- Completed and stopped routines leave daily Routine and Calendar views but remain available in Routine Management's `완료·종료 루틴` tab. Their records are editable from `기록 관리`; lifecycle metadata is read-only except for deletion. Naturally ended active routines may still be extended.
 - Completing day 60 shows an optional celebration Toast and marks the routine as habitized. Consecutive-day milestones at 3, 7, 14, 30, and 60 days use the same restrained Toast variant. The effect respects reduced-motion preferences and does not change persistence logic.
 - A new Calendar event can include active routines for that date. One event save writes the event and marks those routines complete in the same request flow, avoiding a second completion action in the Routine menu.
 

@@ -681,6 +681,7 @@ final class RetrospectService
                 'end_index' => $isTimed ? (int) $item['end_index'] : null,
                 'importance' => $this->normalizeImportance((string) ($item['importance'] ?? 'D')),
                 'manualStatus' => (string) ($item['manual_status'] ?? 'pending'),
+                'isRoutine' => !empty($item['is_routine']),
                 'goalTitle' => (string) ($item['goal_title'] ?? ''),
                 'is_linked' => false,
                 'sort_order' => (int) $item['sort_order'],
@@ -761,6 +762,7 @@ final class RetrospectService
                 'importance' => $this->normalizeImportance((string) ($item['importance_snapshot'] ?? 'D')),
                 'goalTitle' => (string) ($item['goal_title_snapshot'] ?? ''),
                 'is_linked' => (int) $item['is_linked'] === 1,
+                'isRoutine' => !empty($item['is_routine_snapshot']),
                 'timeRange' => $isTimed
                     ? $this->formatTimeRange((int) $item['start_index'], (int) $item['end_index'])
                     : '시간 미정',
@@ -1057,6 +1059,7 @@ final class RetrospectService
 
             $rows[] = [
                 'kind' => 'plan',
+                'isRoutine' => !empty($plan['isRoutine']),
                 'title' => (string) $plan['title'],
                 'importance' => (string) $plan['importance'],
                 'goalTitle' => (string) ($plan['goalTitle'] ?? ''),

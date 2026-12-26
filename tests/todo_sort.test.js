@@ -7,24 +7,23 @@ const start = source.indexOf("  const todoSortList = page.querySelector('[data-t
 const end = source.indexOf("  const statusLayer =", start);
 assert.ok(start >= 0 && end > start);
 const rows = [
-  ['D', 'external'], ['A', 'cancelled'], ['B', 'completed'],
-  ['A', 'pending'], ['C', 'postponed'], ['D', 'in_progress'],
-].map(([importance, status], index) => ({
-  id:index, dataset:{sortImportance:importance}, status:{dataset:{savedStatus:status}},
+  ['D', 'external', false], ['A', 'cancelled', true], ['B', 'completed', true],
+  ['A', 'pending', false], ['C', 'postponed', false], ['D', 'in_progress', false],
+  ['A', 'pending', true], ['A', 'pending', false],
+].map(([importance, status, routine], index) => ({
+  id:index, dataset:{sortImportance:importance}, status:{dataset:{savedStatus:status,isRoutine:routine ? '1' : '0'}},
   querySelector() { return this.status; },
 }));
 const list = {rows:[...rows], querySelectorAll(){return this.rows;}, append(row){this.rows.splice(this.rows.indexOf(row),1); this.rows.push(row);}};
-const buttons = ['importance','status'].map(mode=>({dataset:{todoSort:mode}, attrs:{}, addEventListener(_name,fn){this.click=fn;}, setAttribute(key,value){this.attrs[key]=value;}}));
+const buttons = ['importance','type'].map(mode=>({dataset:{todoSort:mode}, attrs:{}, addEventListener(_name,fn){this.click=fn;}, setAttribute(key,value){this.attrs[key]=value;}}));
 const context = {page:{querySelector(){return list;},querySelectorAll(){return buttons;}}};
 vm.runInNewContext(source.slice(start,end),context);
 buttons[0].click();
-assert.deepEqual(list.rows.map(row=>row.dataset.sortImportance),['A','A','B','C','D','D']);
-assert.deepEqual(list.rows.filter(row=>row.dataset.sortImportance==='A').map(row=>row.id),[1,3]);
+assert.deepEqual(list.rows.map(row=>row.id),[6,3,7,1,2,4,5,0]);
 buttons[1].click();
-assert.deepEqual(list.rows.map(row=>row.status.dataset.savedStatus),['pending','in_progress','completed','cancelled','postponed','external']);
+assert.deepEqual(list.rows.map(row=>row.id),[6,2,1,3,7,5,4,0]);
 assert.equal(buttons[1].attrs['aria-pressed'],'true');
 rows[0].status.dataset.savedStatus='pending';
 context.sortTodoRows();
-assert.deepEqual(list.rows.map(row=>row.status.dataset.savedStatus),['pending','pending','in_progress','completed','cancelled','postponed']);
-assert.deepEqual(list.rows.slice(0,2).map(row=>row.id),[0,3]);
-console.log('PASS importance and status ordering, stable ties, and status update');
+assert.deepEqual(list.rows.map(row=>row.id),[6,2,1,3,7,0,5,4]);
+console.log('PASS importance and routine ordering, stable ties, and status update');

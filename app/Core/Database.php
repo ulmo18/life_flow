@@ -116,6 +116,10 @@ final class Database
             self::ensureSqliteExecutionEnergy($connection);
             self::ensureSqliteGoalFocusColumns($connection);
             self::ensureSqliteSchemaObjects($connection);
+            $reportPlanColumns = array_column($connection->query('PRAGMA table_info(retrospect_report_plan_items)')->fetchAll(), 'name');
+            if (!in_array('is_routine_snapshot', $reportPlanColumns, true)) {
+                $connection->exec('ALTER TABLE retrospect_report_plan_items ADD COLUMN is_routine_snapshot INTEGER NOT NULL DEFAULT 0');
+            }
             self::ensureSqliteWellnessEventLink($connection);
             return;
         }

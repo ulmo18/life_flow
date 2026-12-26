@@ -99,6 +99,7 @@ $pinboardController = new \App\Controllers\PinboardController();
 $router->get('/pinboard', [$pinboardController, 'index'], ['auth']);
 $router->post('/pinboard/capture', [$pinboardController, 'capture'], ['auth']);
 $router->post('/pinboard/register', [$pinboardController, 'register'], ['auth']);
+$router->post('/pinboard/status', [$pinboardController, 'changeEntryStatus'], ['auth']);
 $router->post('/pinboard/recurring', [$pinboardController, 'recurring'], ['auth']);
 $router->post('/calendar/anniversary', [new \App\Controllers\AnniversaryController(), 'save'], ['auth']);
 $router->get('/prototype/timeblock-planner/', [$prototypeController, 'timeblockPlanner'], ['auth']);

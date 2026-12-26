@@ -72,6 +72,76 @@ try {
         && !preg_match('/\[selected\]"[^>]*\bchecked\b/', $html), 'Unchecked review preserves choice and draft');
     [$status, $html] = request('/calendar?mode=actual', $jars['owner']);
     httpCheck($status === 200 && str_contains($html, 'data-calendar-primary="actual"'), 'Actual record action rendered');
+    httpCheck(str_contains($html, 'data-pinboard-quick-open') && str_contains($html, 'id="pinboardQuickSheet"'), 'Quick capture is available on Calendar');
+    httpCheck(substr_count($html, 'data-header-search-toggle') === 1
+        && preg_match('/class="aside-header-actions".*?href="\/settings".*?data-header-search-toggle/s', $html) === 1, 'Search sits next to aside settings');
+    [$status, $body] = request('/pinboard/capture', $jars['owner'], ['content' => 'Rejected fixture'], true);
+    httpCheck($status === 403 && json_decode($body, true)['ok'] === false, 'Quick capture requires CSRF');
+    [$status, $body] = request('/pinboard/capture', $jars['owner'], ['_csrf_token' => $tokens['owner'], 'content' => "Two\nlines"], true);
+    httpCheck($status === 422 && json_decode($body, true)['ok'] === false, 'Quick capture keeps one-line validation');
+    [$status, $body] = request('/pinboard/capture', $jars['owner'], ['_csrf_token' => $tokens['owner'], 'content' => 'Quick capture fixture'], true);
+    httpCheck($status === 201 && json_decode($body, true)['ok'] === true, 'Quick capture returns JSON success');
+    [$status, $html] = request('/pinboard', $jars['owner']);
+    httpCheck($status === 200
+        && preg_match('/<article class="pinboard-entry"[^>]*>\s*<div class="pinboard-entry-header">.*?<\/div>\s*<\/div>\s*<p class="pinboard-original">Quick capture fixture<\/p>/s', $html) === 1
+        && strpos($html, 'Quick capture fixture') < strpos($html, 'Live feedback fixture'), 'Newest capture appears first in full Pinboard');
+    httpCheck(str_contains($html, 'class="daily-date-context pinboard-page-header"')
+        && !str_contains($html, 'data-daily-date-picker')
+        && !str_contains($html, 'id="pinboard-capture"')
+        && str_contains($html, 'class="pinboard-records"'), 'Pinboard header and unframed records list');
+    httpCheck(preg_match('/<h2 class="pinboard-day-heading"[^>]*><time datetime="\d{4}-\d{2}-\d{2}">/', $html) === 1
+        && preg_match('/pinboard-entry-time" datetime="\d{2}:\d{2}">\d{2}:\d{2}</', $html) === 1
+        && preg_match('/name="rows\[(\d+)\]\[selected\]" value="1"/', $html, $manual) === 1
+        && str_contains($html, 'data-pinboard-classify-open'), 'Manual classification sheet and short timestamp');
+    [$status, $html] = request('/pinboard?review=1', $jars['owner']);
+    httpCheck($status === 200 && str_contains($html, 'data-pinboard-chosen')
+        && str_contains($html, 'data-suggested-type'), 'Automatic classification preview and edit sheet');
+    httpCheck(preg_match('/class="checkbox-row pinboard-entry-meta">\s*<input type="checkbox"[^>]*>\s*<time/', $html) === 1
+        && !str_contains($html, '> 등록 선택</label>'), 'Review checkbox precedes timestamp without visible text');
+    [$status, $html] = request('/pinboard?entry=' . $manual[1], $jars['owner']);
+    httpCheck($status === 200 && str_contains($html, 'open data-pinboard-classify-reopen')
+        && str_contains($html, 'assets/js/pages/pinboard.js?v='), 'Manual classification has a server fallback and versioned script');
+    httpCheck(preg_match_all('/type="radio" name="rows\[' . $manual[1] . '\]\[type\]"[^>]*data-pinboard-type/', $html) === 7
+        && str_contains($html, 'assets/js/components/time-picker.js?v=')
+        && str_contains($html, 'name="rows[' . $manual[1] . '][memo_content]"'), 'Manual classification renders seven shared choices and destination controls');
+    [$status] = request('/pinboard/register', $jars['owner'], [
+        '_csrf_token' => $tokens['owner'],
+        'classification_mode' => 'manual',
+        'rows' => [$manual[1] => ['selected' => '1', 'type' => 'memo', 'text' => 'Quick capture fixture']],
+    ]);
+    httpCheck($status === 303, 'Manual classification saved');
+    [$status, $html] = request('/pinboard', $jars['owner']);
+    httpCheck($status === 200 && !str_contains($html, 'Quick capture fixture')
+        && str_contains($html, 'Live feedback fixture'), 'Manual classification processes only the chosen entry');
+    [$status, $html] = request('/pinboard?tab=history', $jars['owner']);
+    httpCheck($status === 200 && str_contains($html, 'Quick capture fixture')
+        && str_contains($html, '>반영 · 메모</small>') && !str_contains($html, 'data-pinboard-classify-open'), 'History shows original and saved classification');
+    httpCheck(preg_match('/<div class="ui-menu-context">\s*<div class="daily-date-context pinboard-page-header">.*?<nav class="ui-segmented-tabs"[^>]*>(.*?)<\/nav>/s', $html, $navigation) === 1
+        && substr_count($navigation[1], '<a ') === 2 && str_contains($navigation[1], 'aria-current="page">이력'), 'Header and two tabs share a sticky context');
+    [$status, $html] = request('/pinboard', $jars['owner']);
+    httpCheck(preg_match('/name="rows\[(\d+)\]\[selected\]" value="1"/', $html, $pending) === 1, 'Remaining pending fixture');
+    [$status] = request('/pinboard/status', $jars['owner'], ['entry_id' => $pending[1], 'action' => 'deleted']);
+    httpCheck($status === 403, 'Pinboard status requires CSRF');
+    foreach (['cancelled', 'deleted'] as $outcome) {
+        [$status] = request('/pinboard/status', $jars['owner'], [
+            '_csrf_token' => $tokens['owner'], 'entry_id' => $pending[1], 'action' => $outcome,
+        ]);
+        httpCheck($status === 303, 'Status transition redirects');
+        [$status, $html] = request('/pinboard?tab=history', $jars['owner']);
+        httpCheck($status === 200 && str_contains($html, 'Live feedback fixture') && str_contains($html, 'Quick capture fixture')
+            && str_contains($html, 'value="restore_' . $outcome . '"'), 'Dismissed and applied entries share the history list');
+        [$status, $html] = request('/pinboard?tab=history', $jars['other']);
+        httpCheck($status === 200 && !str_contains($html, 'Live feedback fixture'), 'History is account scoped');
+        [$status, $html] = request('/pinboard', $jars['owner']);
+        httpCheck($status === 200 && str_contains($html, 'class="ui-list-surface ui-empty-state"')
+            && !str_contains($html, 'Live feedback fixture'), 'Current list shows the shared empty state');
+        [$status] = request('/pinboard/status', $jars['owner'], [
+            '_csrf_token' => $tokens['owner'], 'entry_id' => $pending[1], 'action' => 'restore_' . $outcome,
+        ]);
+        httpCheck($status === 303, 'Restore redirects');
+        [$status, $html] = request('/pinboard', $jars['owner']);
+        httpCheck($status === 200 && str_contains($html, 'Live feedback fixture'), 'Restored entry returns to current list');
+    }
     date_default_timezone_set('Asia/Seoul');
     $today = date('Y-m-d');
     $yesterday = (new DateTimeImmutable('yesterday'))->format('Y-m-d');

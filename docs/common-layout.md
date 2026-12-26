@@ -1,6 +1,12 @@
 # Common Layout
 
-The shared page title links to the Dashboard, with a Pinboard action alongside it. Mobile daily headers expose both actions next to the date tools. Daily bottom-navigation labels use 12px. The tab destinations remain as listed in the menu overview pending the next round of feedback.
+The bottom tab is labelled `루틴` and opens Routine Collection. The selected month uses the shared month picker and shows one list.
+
+The login footer displays the short deployment version in subdued text beside the copyright when a build version is available.
+
+The shared page title is a label. Mobile daily headers keep the aside menu alongside the date tools. Pinboard is the rightmost bottom tab and opens the quick capture sheet. Dashboard is available through the aside. Bottom-navigation labels use 12px.
+
+Pinboard reuses the To-do mobile header frame and aside button. Its header has no date or date navigation, and its list heading names the page.
 
 Frontend changes follow `docs/design-system-contract.md`. To-do Add owns the canonical sheet shell; `ui-choice-button`, `ui-delay-button` and `ui-disclosure` own selection, hold-action presentation and the Actual memo/life-record chevron. Calendar Plan/Actual create/edit reuse these classes. Avoid introducing page-specific alternatives for those roles. Reminder save spans its available width.
 
@@ -36,15 +42,15 @@ Read this file before changing the header, aside menu, bottom navigator, shared 
 - Page views should keep their own content inside `main`.
 
 ## Header
-- The authenticated header is part of normal document flow rather than sticky. It contains the current top-level menu label, a search button, and a hamburger menu button. Public/authentication surfaces retain the `LifeFlow` brand.
+- The authenticated header contains the current top-level menu label and a hamburger menu button. Public/authentication surfaces retain the `LifeFlow` brand.
 - The `/plan` header and aside use the same localized `하루 템플릿` menu label.
-- On mobile the four daily bottom-navigation pages (Retrospect, Routine, To-do, and Schedule) hide the shared header because each page owns a compact sticky context area. Those local contexts retain Search and aside-menu buttons; opening Search temporarily reveals only the shared header search form. Tablet and desktop keep the normal-flow header visible.
+- On mobile the daily context pages hide the shared header and provide an aside-menu button in their compact sticky context. When Search is opened from the aside, the shared search form becomes visible. Tablet and desktop keep the normal-flow header visible.
 - Their mobile date rows share 8px horizontal and 4px vertical padding (respecting the top safe area), a 4px gap between date and actions, vertically centered 44px controls, and the same date-picker caret width. Page-specific content below the row remains independent.
 - All four daily pages use the same date-navigation component, typography and localized date format. Saturdays are blue; Sundays and registered holidays or substitute holidays are red, with holidays taking precedence. Other dates use the normal text color. Calendar retains its current mode when changing dates.
 - Do not place primary navigation links directly in the header.
 - Dashboard remains available through the aside rather than turning the current-menu label into a misleading link.
 - A feature may supply one compact, single-line contextual action between the current-menu label and hamburger. Calendar uses this slot only for today's highest-priority Plan, Actual, or Retrospect next action; the text truncates rather than increasing the header height.
-- The search button immediately precedes the hamburger. It expands a header-covering GET form, focuses the query, and submits to `/search` from either Enter or the `검색` button. The submit button includes a move-to-results icon; Escape or the close control restores the normal header, and opening the aside closes search first.
+- Search sits next to Settings at the top of the aside. It closes the aside, expands the existing search form, and focuses the query. Closing Search returns focus to the menu opener. Management lists Pinboard, Schedule, To-do, Routine, Retrospect, Goal and Memo in that order. Tools lists Day Templates, Execution Energy and Schedule Tags.
 - The header search form presents its compact input and neutral submit action as one joined, outlined field, with a separate close control inside an evenly padded, vertically centered square-cornered surface in both themes.
 - While header search is open, a dimmed backdrop blocks the rest of the workspace and scrolling; backdrop click, Escape, or close dismisses it. Keyboard focus stays in the search form and returns to its opener on close.
 
@@ -183,6 +189,8 @@ LifeFlowUI.confirm optionally accepts a plain-text question and noticeItems arra
 ## Main menu tab context
 
 To-do, Retrospect (including published reports), recurring Plan, Routine Management, Goal (including review) and Memo wrap their top-level ui-segmented-tabs in ui-menu-context. It owns Retrospect’s sticky layout, full-width context, 12px tab inset, 6px date/tab gap and 8px bottom padding. Date navigation, when present, stays in the same context with position:static. The context has no background; its date row explicitly uses background:none to override the standalone date bar. Memo keeps its existing visible header above the tabs; preceding error messages also keep their space. Feature filters, URLs and button/link semantics stay with their owners. See menu-tabs-unification.md for changed files and checks.
+
+Pinboard places its mobile header and its Current and History tabs in the same sticky menu context, with the header first.
 
 Dashboard replaces its old quick-menu cards with a four-column app-icon card. Configured entries come from config/app.php; ORESEED opens the user-supplied /sub/oreseed.html in the same tab. See dashboard-feature-implementation.md for changed files and checks.
 

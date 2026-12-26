@@ -8,6 +8,7 @@ use App\Core\Csrf;
 use App\Services\DailyDateAppearanceService;
 use App\Services\TodoService;
 use App\Services\NotificationService;
+use App\Services\RoutineService;
 use DateTimeImmutable;
 
 final class TodoController
@@ -24,9 +25,25 @@ final class TodoController
         $date = $this->normalizeDate(is_string($_GET['date'] ?? null) ? (string) $_GET['date'] : '');
         $today = date('Y-m-d');
         $todo = $this->todoService->getDateData($this->userId(), $date);
+        $routineService = new RoutineService();
+        $routineEditors = [];
+        foreach (array_unique(array_column($todo['activityItems'], 'routineId')) as $routineId) {
+            if ($routineId === null) continue;
+            $routine = $routineService->getRoutineSummary($this->userId(), $routineId);
+            if ($routine !== null) {
+                $routine['canManage'] = $routine['status'] === 'active';
+                $routine['statusLabel'] = $routine['canManage'] ? '진행 중' : '종료';
+                $routineEditors[] = $routine;
+            }
+        }
         $this->render('pages/todo/index', [
             'title' => t('todo.title'),
             'todo' => $todo,
+            'routineEditors' => $routineEditors,
+            'routineGoalOptions' => $routineEditors === [] ? [] : (new \App\Services\GoalService())->activeGoalOptions($this->userId()),
+            'defaultReminderTime' => $routineService->defaultReminderTime(),
+            'old' => $_SESSION['old'] ?? [],
+            'routineEditConflicts' => $_SESSION['routine_edit_conflicts'] ?? [],
             'dailyDateClass' => (new DailyDateAppearanceService())->getClass($date),
             'todayDate' => $today,
             'prevDate' => (new DateTimeImmutable($date))->modify('-1 day')->format('Y-m-d'),
@@ -45,10 +62,11 @@ final class TodoController
                 $this->versionedAsset('/assets/css/components/location-fields.css'),
                 $this->versionedAsset('/assets/css/components/todo-sheet.css'),
                 $this->versionedAsset('/assets/css/pages/todo.css'),
+                $this->versionedAsset('/assets/css/pages/routine.css'),
             ],
-            'pageScripts' => [$this->versionedAsset('/assets/js/components/location-fields.js'), $this->versionedAsset('/assets/js/components/plan-reminder.js'), $this->versionedAsset('/assets/js/components/todo-followup.js'), $this->versionedAsset('/assets/js/pages/todo.js')],
+            'pageScripts' => [$this->versionedAsset('/assets/js/components/location-fields.js'), $this->versionedAsset('/assets/js/components/plan-reminder.js'), $this->versionedAsset('/assets/js/components/todo-followup.js'), $this->versionedAsset('/assets/js/components/time-picker.js'), $this->versionedAsset('/assets/js/pages/routine.js'), $this->versionedAsset('/assets/js/pages/todo.js')],
         ]);
-        unset($_SESSION['flash_success'], $_SESSION['errors']);
+        unset($_SESSION['flash_success'], $_SESSION['errors'], $_SESSION['old'], $_SESSION['routine_edit_conflicts']);
     }
 
     public function complete(): void

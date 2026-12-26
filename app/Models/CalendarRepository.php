@@ -216,6 +216,7 @@ final class CalendarRepository
                     dp.source_plan_group_id AS plan_group_id,
                     dpi.source_plan_template_id AS plan_template_id,
                     dpi.source_plan_block_id, dpi.goal_id, dpi.title, dpi.importance,
+                    ' . $this->routineItemExpression() . ' AS is_routine,
                     ' . ($this->supportsTodoStatus() ? 'dpi.todo_status' : "'pending'") . ' AS todo_status,
                     dpi.start_index, dpi.end_index, dpi.estimated_duration_minutes, dpi.sort_order, dpi.created_at,
                     g.title AS goal_title,
@@ -287,7 +288,24 @@ final class CalendarRepository
         return $this->todoStatusSupported = $column !== false && $column->fetchColumn() !== false;
     }
 
-    public function updateTodoStatus(int $userId, int $itemId, string $status, ?string $note = null): bool
+    public function updateTodoStatus(int $userId, int $itemId, string $status, ?string $note = null, bool $routineConfirmed = false): bool
+    {
+        $routines = new RoutineTodoRepository();
+        $occurrence = $routines->occurrence($userId, $itemId);
+        if ($occurrence === null) return $this->writeTodoStatus($userId, $itemId, $status, $note);
+        $date = $occurrence['occurrence_date'];
+        if ($date > date('Y-m-d') || ($date < date('Y-m-d') && !$routineConfirmed)
+            || $note !== null || !in_array($status, ['pending', 'completed', 'cancelled'], true)) return false;
+
+        return $routines->transaction(function () use ($routines, $itemId, $occurrence, $userId, $status, $date): bool {
+            $routines->lockOwner($userId);
+            if (!$this->writeTodoStatus($userId, $itemId, $status, null)) return false;
+            (new RoutineRepository())->setLogState($userId, (int) $occurrence['routine_id'], $date, $status);
+            return true;
+        }) === true;
+    }
+
+    private function writeTodoStatus(int $userId, int $itemId, string $status, ?string $note): bool
     {
         if (!$this->supportsTodoStatus() || !in_array($status, ['pending', 'completed', 'cancelled', 'postponed', 'in_progress', 'external'], true)) return false;
         if ($note !== null && $note !== '' && !$this->supportsTodoFollowup()) return false;
@@ -412,6 +430,7 @@ final class CalendarRepository
                     ' . ($this->supportsPlanBlockReminders() ? 'dpb.reminder_enabled, dpb.reminder_minutes_before' : '0 AS reminder_enabled, 5 AS reminder_minutes_before') . ',
                     dpi.deleted_at AS source_deleted_at, dpi.importance AS source_importance,
                     ' . ($this->supportsTodoStatus() ? 'dpi.todo_status' : "'pending'") . ' AS source_todo_status,
+                    ' . $this->routineItemExpression() . ' AS is_routine,
                     g.title AS goal_title,
                     EXISTS (
                         SELECT 1 FROM calendar_events ce
@@ -1229,6 +1248,7 @@ final class CalendarRepository
 
     public function deleteDailyPlanItem(int $userId, int $itemId): bool
     {
+        if ((new RoutineTodoRepository())->occurrence($userId, $itemId) !== null) return false;
         try {
             $this->db->beginTransaction();
             if ($this->findOwnedDailyPlanItem($userId, $itemId) === null) {
@@ -2007,6 +2027,16 @@ final class CalendarRepository
         return $blockId;
     }
 
+    public function tryRoutinePlanPlacement(int $userId, int $itemId, string $date, int $startIndex, int $endIndex): void
+    {
+        $day = $this->findDay($userId, $date);
+        if ($day === null || !$this->supportsDailyPlanBlocks() || $startIndex < 0 || $endIndex > 144
+            || $startIndex >= $endIndex
+            || $this->hasOverlappingDailyPlanBlockForDay((int) $day['id'], $startIndex, $endIndex)) return;
+
+        $this->createInitialDailyPlanBlock($itemId, $startIndex, $endIndex);
+    }
+
     private function snapshotDailyPlanBlock(int $blockId, int $itemId): void
     {
         $stmt = $this->db->prepare('UPDATE daily_plan_blocks SET title_snapshot = (SELECT title FROM daily_plan_items WHERE id = :item_title), importance_snapshot = (SELECT importance FROM daily_plan_items WHERE id = :item_importance), goal_id_snapshot = (SELECT goal_id FROM daily_plan_items WHERE id = :item_goal) WHERE id = :block_id');
@@ -2107,6 +2137,13 @@ final class CalendarRepository
         if (!$this->supportsDailyPlanBlocks() || !$this->supportsTodoStatus()) return false;
         $block = $this->findOwnedDailyPlanBlock($userId, $blockId);
         return $block !== null && $block['source_block_template_id'] === null;
+    }
+
+    private function routineItemExpression(): string
+    {
+        return (new RoutineTodoRepository())->available()
+            ? 'EXISTS (SELECT 1 FROM routine_todo_occurrences occurrence WHERE occurrence.item_id = dpi.id)'
+            : '0';
     }
 
     private function userOwnsGoal(int $userId, int $goalId): bool

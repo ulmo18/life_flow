@@ -12,7 +12,7 @@ final class I18n
     private const MESSAGES = [
         'ko' => [
             'nav.primary' => '주요 기능', 'nav.retrospect' => '회고', 'nav.routine' => '루틴', 'nav.today_routine' => '루틴', 'nav.today_todo' => '할 일',
-            'nav.todo' => '할 일', 'nav.today' => '오늘', 'nav.schedule' => '일정', 'nav.dashboard' => '대시보드',
+            'nav.todo' => '할 일', 'nav.today' => '오늘', 'nav.schedule' => '일정', 'nav.dashboard' => '대시보드', 'nav.pinboard' => '핀보드',
             'nav.manage' => '관리', 'nav.plan' => '계획', 'nav.recurring_plan' => '하루 템플릿', 'nav.routine_manage' => '루틴 모음',
             'nav.execution_energy' => '실행력', 'nav.execution_energy_manage' => '실행력',
             'nav.goal' => '목표', 'nav.tools' => '도구', 'nav.memo' => '메모', 'nav.search' => '검색', 'nav.tags' => '일정 태그 관리',
@@ -112,7 +112,7 @@ final class I18n
         ],
         'en' => [
             'nav.primary' => 'Primary navigation', 'nav.retrospect' => 'Review', 'nav.routine' => 'Routine', 'nav.today_routine' => 'Routine', 'nav.today_todo' => 'To-do',
-            'nav.todo' => 'To-do', 'nav.today' => 'Today', 'nav.schedule' => 'Schedule', 'nav.dashboard' => 'Dashboard',
+            'nav.todo' => 'To-do', 'nav.today' => 'Today', 'nav.schedule' => 'Schedule', 'nav.dashboard' => 'Dashboard', 'nav.pinboard' => 'Pinboard',
             'nav.manage' => 'Manage', 'nav.plan' => 'Plans', 'nav.recurring_plan' => 'Day templates', 'nav.routine_manage' => 'Routine collection',
             'nav.execution_energy' => 'Energy', 'nav.execution_energy_manage' => 'Manage energy',
             'nav.goal' => 'Goals', 'nav.tools' => 'Tools', 'nav.memo' => 'Memos', 'nav.search' => 'Search', 'nav.tags' => 'Schedule tags',
@@ -212,7 +212,7 @@ final class I18n
         ],
         'ja' => [
             'nav.primary' => 'メインメニュー', 'nav.retrospect' => '振り返り', 'nav.routine' => 'ルーティン', 'nav.today_routine' => 'ルーティン', 'nav.today_todo' => 'やること',
-            'nav.todo' => 'やること', 'nav.today' => '今日', 'nav.schedule' => '予定', 'nav.dashboard' => 'ダッシュボード',
+            'nav.todo' => 'やること', 'nav.today' => '今日', 'nav.schedule' => '予定', 'nav.dashboard' => 'ダッシュボード', 'nav.pinboard' => 'ピンボード',
             'nav.manage' => '管理', 'nav.plan' => '計画', 'nav.recurring_plan' => '一日テンプレート', 'nav.routine_manage' => 'ルーティン集',
             'nav.execution_energy' => '実行力', 'nav.execution_energy_manage' => '実行力管理',
             'nav.goal' => '目標', 'nav.tools' => 'ツール', 'nav.memo' => 'メモ', 'nav.search' => '検索', 'nav.tags' => '予定タグ管理',

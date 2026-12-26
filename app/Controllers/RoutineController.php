@@ -37,7 +37,7 @@ final class RoutineController
             'nextDate' => (new DateTimeImmutable($date))->modify('+1 day')->format('Y-m-d'),
             'isToday' => $date === $today,
             'isFuture' => $date > $today,
-            'canEdit' => $date <= $today,
+            'canEdit' => $date === $today,
             'routines' => $this->routineService->getRoutineListForDate($this->userId(), $date),
             'csrfToken' => Csrf::token(),
             'errors' => $_SESSION['errors'] ?? [],
@@ -62,7 +62,7 @@ final class RoutineController
     {
         $management = $this->routineService->getRoutineManagementData(
             $this->userId(),
-            is_string($_GET['status'] ?? null) ? (string) $_GET['status'] : null,
+            null,
             is_string($_GET['month'] ?? null) ? (string) $_GET['month'] : null
         );
         $this->render('pages/routine/index', [
@@ -75,6 +75,7 @@ final class RoutineController
             'csrfToken' => Csrf::token(),
             'errors' => $_SESSION['errors'] ?? [],
             'old' => $_SESSION['old'] ?? [],
+            'routineEditConflicts' => $_SESSION['routine_edit_conflicts'] ?? [],
             'flashSuccess' => $_SESSION['flash_success'] ?? null,
             'flashVariant' => $_SESSION['flash_variant'] ?? null,
             'notificationSyncPayload' => !empty($_SESSION['notification_sync_routine'])
@@ -86,11 +87,12 @@ final class RoutineController
             ],
             'pageScripts' => [
                 '/assets/js/components/routine-state.js',
+                $this->versionedAsset('/assets/js/components/time-picker.js'),
                 $this->versionedAsset('/assets/js/components/month-picker.js'), $this->versionedAsset('/assets/js/pages/routine.js'),
             ],
         ]);
 
-        unset($_SESSION['errors'], $_SESSION['old'], $_SESSION['flash_success'], $_SESSION['flash_variant'], $_SESSION['notification_sync_routine']);
+        unset($_SESSION['errors'], $_SESSION['old'], $_SESSION['flash_success'], $_SESSION['flash_variant'], $_SESSION['notification_sync_routine'], $_SESSION['routine_edit_conflicts']);
     }
 
     public function store(): void
@@ -152,7 +154,33 @@ final class RoutineController
             $this->redirectWithErrors($returnPath, $validation['errors'] ?: ['general' => '수정할 루틴을 찾을 수 없습니다.'], $_POST);
         }
 
-        if (!$this->routineService->updateRoutine($this->userId(), $routineId, $validation['data'])) {
+        if (array_key_exists('routine_period_end', $_POST)) {
+            $data = $validation['data'];
+            $data['endInput'] = (string) $_POST['routine_period_end'];
+            $importance = (string) ($_POST['importance'] ?? 'D');
+            $data['importance'] = in_array($importance, ['A', 'B', 'C', 'D'], true) ? $importance : 'D';
+            if (isset($_POST['routine_start_index'], $_POST['routine_end_index'])) {
+                $start = $_POST['routine_start_index'];
+                $end = $_POST['routine_end_index'];
+                $data['routineRange'] = null;
+                if ($start !== '' || $end !== '') {
+                    $start = filter_var($start, FILTER_VALIDATE_INT);
+                    $end = filter_var($end, FILTER_VALIDATE_INT);
+                    if ($start === false || $end === false || $start < 0 || $end > 144 || $start >= $end) {
+                        $this->redirectWithErrors($returnPath, ['general' => '루틴의 시작 시간과 종료 시간을 확인해 주세요.'], $_POST);
+                    }
+                    $data['routineRange'] = [$start, $end];
+                }
+            }
+            $choices = is_array($_POST['occurrence_choices'] ?? null) ? $_POST['occurrence_choices'] : [];
+            $result = (new \App\Services\RoutineTodoService())->updateTemplate($this->userId(), $routineId, $data, $choices);
+            if (!$result['ok']) {
+                $_SESSION['routine_edit_conflicts'] = $result['conflicts'] ?? [];
+                $this->redirectWithErrors($returnPath, ['general' => isset($result['conflicts'])
+                    ? '기간 밖에 배정된 회차를 어떻게 처리할지 선택해 주세요.'
+                    : '루틴 수정 내용을 확인해 주세요.'], $_POST);
+            }
+        } elseif (!$this->routineService->updateRoutine($this->userId(), $routineId, $validation['data'])) {
             $this->redirectWithErrors($returnPath, ['general' => '루틴 수정 중 오류가 발생했습니다.'], $_POST);
         }
 
@@ -205,7 +233,14 @@ final class RoutineController
 
         $routineId = (int) ($_POST['routine_id'] ?? 0);
         $status = (string) ($_POST['status'] ?? '');
-        if ($routineId <= 0 || !$this->routineService->finishRoutine($this->userId(), $routineId, $status)) {
+        $choices = is_array($_POST['occurrence_choices'] ?? null) ? $_POST['occurrence_choices'] : [];
+        $result = $routineId > 0 && in_array($status, ['completed', 'stopped'], true)
+            ? (new \App\Services\RoutineTodoService())->finish($this->userId(), $routineId, $status, $choices) : ['ok' => false];
+        if (isset($result['conflicts'])) {
+            $_SESSION['routine_edit_conflicts'] = $result['conflicts'];
+            $this->redirectWithErrors($this->manageReturnPath(), ['general' => '종료 전에 배정한 미래 회차의 처리 방법을 선택해 주세요.'], $_POST);
+        }
+        if (!($result['ok'] ?? ($routineId > 0 && $this->routineService->finishRoutine($this->userId(), $routineId, $status)))) {
             $this->redirectWithErrors($returnPath, ['general' => '루틴을 마무리할 수 없습니다.']);
         }
 
@@ -229,9 +264,9 @@ final class RoutineController
         $routineId = (int) ($_POST['routine_id'] ?? 0);
         $date = $this->normalizeDate((string) ($_POST['date'] ?? date('Y-m-d')));
         $returnTo = (string) ($_POST['return_to'] ?? '');
-        $canChangeDate = $returnTo === 'manage'
-            || $date === date('Y-m-d')
-            || ($returnTo === 'routine' && $date < date('Y-m-d'));
+        $today = date('Y-m-d');
+        $canChangeDate = $date === $today
+            || ($date < $today && $returnTo === 'manage' && ($_POST['confirm_past'] ?? '') === '1');
         $managementResult = null;
         if ($routineId > 0 && $canChangeDate && $returnTo === 'manage') {
             $managementResult = $this->routineService->cycleManagementState(
@@ -251,7 +286,7 @@ final class RoutineController
             if ($this->isJsonRequest()) {
                 $message = $canChangeDate
                     ? '루틴 실행 상태 변경에 실패했습니다.'
-                    : '과거 루틴 기록은 루틴 관리에서만 변경할 수 있습니다.';
+                    : ($date > $today ? '미래 루틴 상태는 변경할 수 없습니다.' : '루틴 모음에서 과거 기록 변경을 확인해 주세요.');
                 $this->respondJson(['ok' => false, 'message' => $message], 422);
             }
 
@@ -336,8 +371,12 @@ final class RoutineController
 
     private function manageReturnPath(?string $forcedStatus = null): string
     {
-        $status = $forcedStatus ?? (string) ($_POST['return_status'] ?? 'active');
-        $status = $status === 'completed' ? 'completed' : 'active';
+        $todoDate = $_POST['routine_return_date'] ?? null;
+        if (is_string($todoDate) && $todoDate === $this->normalizeDate($todoDate)) {
+            return '/todo?date=' . rawurlencode($todoDate);
+        }
+        $status = $forcedStatus ?? (string) ($_POST['return_status'] ?? 'all');
+        $status = in_array($status, ['active', 'completed'], true) ? $status : 'all';
         $month = (string) ($_POST['return_month'] ?? date('Y-m'));
         if (preg_match('/^\d{4}-\d{2}$/', $month) !== 1) {
             $month = date('Y-m');

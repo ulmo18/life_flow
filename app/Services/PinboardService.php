@@ -21,10 +21,15 @@ final class PinboardService
             && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]);
     }
 
-    public function suggest(array $entry): array
+    public function captureTime(array $entry): DateTimeImmutable
     {
-        $captured = (new DateTimeImmutable($entry['captured_at'], new DateTimeZone('UTC')))
+        return (new DateTimeImmutable($entry['captured_at'], new DateTimeZone('UTC')))
             ->setTimezone(new DateTimeZone($entry['captured_timezone']));
+    }
+
+    public function suggest(array $entry, ?DateTimeImmutable $captured = null): array
+    {
+        $captured ??= $this->captureTime($entry);
         $content = $entry['content'];
         $date = $captured->format('Y-m-d');
         $hasDate = true;
@@ -87,13 +92,17 @@ final class PinboardService
             'warning' => $warning,
             'repeats_yearly' => $type === 'anniversary' && preg_match('/매년|해마다/u', $content) ? '1' : '0',
             'capturedLabel' => $captured->format('Y-m-d H:i:s'),
+            'capturedDate' => $captured->format('Y-m-d'),
+            'capturedDayLabel' => $captured->format('n월 j일'),
+            'capturedTimeLabel' => $captured->format('H:i'),
         ];
     }
 
     public function register(int $userId, int $id, array $draft): array
     {
         $type = $draft['type'] ?? '';
-        $text = is_string($draft['text'] ?? null) ? trim($draft['text']) : '';
+        $content = $type === 'memo' ? ($draft['memo_content'] ?? $draft['text'] ?? null) : ($draft['text'] ?? null);
+        $text = is_string($content) ? trim($content) : '';
         $date = is_string($draft['date'] ?? null) ? $draft['date'] : '';
         if (!is_string($type) || !isset(self::TYPES[$type]) || $text === '') {
             throw new InvalidArgumentException('분류와 내용을 확인해 주세요.');
@@ -102,7 +111,7 @@ final class PinboardService
             throw new InvalidArgumentException('날짜를 확인해 주세요.');
         }
         $repo = new PinboardRepository();
-        $saved = $repo->register($userId, $id, function () use ($userId, $type, $text, $date, $draft): void {
+        $saved = $repo->register($userId, $id, $type, function () use ($userId, $type, $text, $date, $draft): void {
             if ($type === 'anniversary') {
                 if (mb_strlen($text) > 80) throw new InvalidArgumentException('기념일 이름은 80자 이내로 입력해 주세요.');
                 (new PersonalAnniversary())->save($userId, null, $text, $date, ($draft['repeats_yearly'] ?? '') === '1');
@@ -137,7 +146,11 @@ final class PinboardService
             return $service->createRoutine($userId, $validation['data']);
         }
         if ($type === 'todo') {
-            $result = (new TodoService())->create($userId, ['title' => $text, 'date' => $date]);
+            $result = (new TodoService())->create($userId, [
+                'title' => $text, 'date' => $date,
+                'importance' => $this->field($draft, 'importance', 'D'),
+                'goal_id' => $this->field($draft, 'goal_id'),
+            ]);
             if (!$result['ok']) throw new InvalidArgumentException($result['message']);
             return (int) $result['item']['id'];
         }
@@ -149,13 +162,22 @@ final class PinboardService
         $service = new CalendarService();
         $input = ['title' => $text, 'date' => $date, 'schedule_type' => 'timed', 'start_index' => $start, 'end_index' => $end, 'importance' => 'D'];
         if ($type === 'actual') {
+            $input['calendar_tag_id'] = $this->field($draft, 'calendar_tag_id');
+            $input['memo'] = $this->field($draft, 'memo');
             $validation = $service->validateEventInput($userId, $input);
             $this->requireValid($validation);
             return $service->createActualEvent($userId, $validation['data']);
         }
+        $input['importance'] = $this->field($draft, 'importance', 'D');
+        $input['goal_id'] = $this->field($draft, 'goal_id');
         $validation = $service->validateDailyPlanItemInput($input);
         $this->requireValid($validation);
         return $service->createPlanItemWithBlock($userId, $validation['data']);
+    }
+
+    private function field(array $draft, string $key, string $default = ''): string
+    {
+        return is_string($draft[$key] ?? null) ? $draft[$key] : $default;
     }
 
     private function requireValid(array $validation): void

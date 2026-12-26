@@ -18,11 +18,11 @@ The dashboard presents Plan, Actual, and Retrospect in that order. Schedule show
 Read this file before changing menu behavior, menu navigation, calendar presentation of plan/routine data, or retrospective reporting flows.
 
 ## Navigation
-- The bottom navigator is reserved for daily execution in this order: Retrospect, Routine, To-do, Schedule. Execution Energy remains available as a separate 52px glass-liquid HUD on the left of the navigator; it opens the usage history without occupying a navigation slot or overlapping the daily floating action.
+- The bottom navigator shows Retrospect, Routine, To-do, Schedule and Pinboard in that order. Pinboard opens a focused quick capture sheet. The sheet and the aside's management list link to the full Pinboard page. Dashboard remains in the aside menu.
 - Schedule opens Calendar at the shared viewed date when navigating between daily menus in the same session; a new session defaults to today. The route and internal feature name remain `/calendar` and Calendar; `Today` is reserved for controls that return to the current date.
-- The bottom Routine page accepts `?date=YYYY-MM-DD`, starts at today, and shows routines whose execution period includes the selected date. Today and past dates can update execution state in `routine_logs`; future dates are read-only.
+- The bottom Routine tab opens Routine Collection at `/manage/routines`, defaults to the user's current month and lists in-progress routines first. The collection manages templates and confirms edits to past execution states. Future execution states are read-only.
 - The bottom To-do page accepts `?date=YYYY-MM-DD` and opens with the `할 일` tab: a compact table shows each To-do's importance, name and state symbol. The state button opens one bottom sheet with state choices and the plan/Actual tree, comparing each Actual to its own plan. Its add button creates a To-do for the selected date. The `반복 할 일` tab groups reusable templates by enabled state, allows changing that state in the editor, and adds enabled templates to today's To-dos. State changes work on any date, while other source edits remain today-only. Calendar follows item-level state and importance for linked plans; Retrospect has not yet adopted them.
-- Routine, To-do, Retrospect and Calendar use the same compact sticky date context, typography and colors, with previous/next-day navigation, swipe, the shared date picker, a conditional Today action, and mobile Search/aside access. Retrospect's view tabs sit on the next row.
+- Daily date contexts share compact styling, swipe and the common date picker. Mobile Search is available through the aside. Retrospect's view tabs sit on the next row.
 - Retrospect, Routine, and To-do use the same centered daily primary floating-action style. Routine's Management link uses the same secondary pill treatment as Retrospect date controls.
 - Daily Routine uses unfinished/completed groups; To-do uses To-do/recurring tabs with compact counts, divided rows, and empty messages. Source rows retain their state actions and editable names.
 - The aside groups Plan, Routine Management, Goal, and Execution Energy Management under Management because these structures are configured less frequently.
@@ -62,14 +62,14 @@ Read this file before changing menu behavior, menu navigation, calendar presenta
 - Routine duration is user-selectable from 1 to 60 inclusive days, with 7 days as the default so a user can begin with a short cycle and extend it later. During creation, duration and the inclusive end date stay synchronized; the latest initial end date is the start date plus 59 days.
 - Active routines can be extended by a user-selected number of days up to 365 days, but their start date and duration cannot be shortened after creation.
 - A routine can be completed early or stopped. Its logs remain available to Retrospect after it leaves the active Routine list.
-- Routine Management omits the former weekly summary and separates `활성 루틴` from `완료·종료 루틴`. Active includes future-start records; completed/ended includes manually completed, stopped, and naturally expired records. Both tabs use the same card and calendar presentation for now.
+- Routine shows all routines in the selected month in one list, with ongoing routines first.
 - The bottom-navigation Routine page groups unfinished routines above completed routines in compact tables for the selected date. Both groups remain visible, an empty completed group encourages the first completion, and completing every routine shows a hopeful all-done message.
 - Each Routine Management card shows name, lifecycle state, linked goal, a concise achievement summary, and a Monday-first 42-cell calendar for the selected month. The former percentage, progress bar, and date-less 14-cell tracker are omitted.
 - Sixty accumulated completed routine days constitutes habit formation; continuity is still shown separately only from a three-day streak. Crossing the 60-day total and selected streak milestones can use the shared restrained celebration Toast.
 - Streak feedback is hidden for zero, one, and two days. From three consecutive completed days onward, both Routine surfaces use the fire-marked compact label (`🔥 연속 n일`) without an `어제까지` prefix.
 - The bottom-navigation Routine page keeps its execution list compact and shows `🔥 n일 연속 완료` beneath the name only from three consecutive completed days onward, including immediate updates after today's toggle.
 - The optional linked goal sits in the card's upper-right context area and truncates before it can crowd out the routine name.
-- `기록 관리` uses the same weekday-aligned monthly calendar for the full routine period. Future and out-of-period cells are read-only, while today and past in-period records retain the existing blank/O/X correction cycle.
+- The monthly routine card is the entry point for dated state changes. Past dates require confirmation and future dates are read-only.
 - The Routine detail sheet keeps the routine name and close control sticky while its period record scrolls.
 - Routine should be visible in the calendar in a way that is easy to understand and quick to confirm.
 - Routine data also feeds retrospective reports.
@@ -86,7 +86,7 @@ Read this file before changing menu behavior, menu navigation, calendar presenta
 - Calendar uses one Plan-add flow for both timed and time-unspecified daily Plan items. General entry points start without a time, the user may enable `시간 정하기`, and a range selected directly on the Plan grid opens the same form with that range enabled.
 - Calendar Plan creation can copy a Plan-block template or accept direct input. When a copied default duration exceeds today's range, Calendar asks whether to discard the later portion and end only that date's copy at `23:50`; it never truncates silently.
 - New Actual schedules always require a start and end time. Legacy untimed Actual records may only be selected and placed into a timed range.
-- Calendar event creation can mark selected routines complete for the same date, avoiding duplicate completion work across menus.
+- Actual event creation and editing do not write routine completion. Routine times use ordinary Plan blocks.
 - Calendar, Routine, and daily Retrospect use the same blank/completed/missed Routine state cell and update only the affected state and metrics after a successful JSON response.
 - Calendar's `+` menu offers 발행 회고 보기, opening the latest published report in an internally scrolling popup. On the first Calendar visit of each account-local day, with no Plan blocks and a published report, it asks once whether to open it; Actual events do not block the prompt. Later visits do not prompt even if a plan is removed or the user declined.
 - The popup provides previous/next published-date controls and reuses the same report content as the published Retrospect archive.
@@ -170,7 +170,7 @@ Read this file before changing menu behavior, menu navigation, calendar presenta
 - The recurring To-do tab offers searchable enabled reusable templates. `사용하기` creates an independent time-unspecified To-do using the template's title, importance, and eligible Goal; management remains in Plan.
 - Timed and time-unspecified items remain in the same table. Both time indexes are populated for a timed item and both are null for a time-unspecified item.
 - Actual linking records execution independently of To-do completion. Users select the To-do's state, including completion without a link; Calendar displays that state for its linked plans. Actual ranges are shown under the associated plan in the To-do tree.
-- The To-do list defaults to importance A–D and can switch without a page reload to status order 미정, 진행 중, 완료, 취소, 연기, 위임. Status changes reapply the selected ordering.
+- The To-do list defaults to importance, status, then type. Routine/schedule order compares type, status, then importance. Status changes reapply the selected ordering.
 - The Completed group remains visible with an encouraging empty message when its count is zero.
 - To-do uses compact divider rows rather than one card per item. Group placement, subdued text, and strike-through already communicate completion, so rows do not repeat a `완료됨` label.
 - General editing lives in an accessible vertical-more popover; the list no longer displays separate `시간 설정` or `완료` buttons.
