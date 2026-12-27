@@ -58,7 +58,8 @@ try {
     $calendar = new App\Models\CalendarRepository();
     [$status, $html] = request('/dashboard', $jars['owner']);
     httpCheck($status === 200 && substr_count($html, 'dashboard-next-step') === 1, 'Dashboard shows one next action');
-    [$status] = request('/pinboard/capture', $jars['owner'], ['_csrf_token' => $tokens['owner'], 'content' => 'Live feedback fixture']);
+    httpCheck(str_contains($html, '<textarea class="input" id="pinboardCapture"'), 'Dashboard capture accepts multiple lines');
+    [$status] = request('/pinboard/capture', $jars['owner'], ['_csrf_token' => $tokens['owner'], 'content' => 'Live feedback fixture', 'return_to' => 'dashboard']);
     httpCheck($status === 303, 'Capture fixture');
     [$status, $html] = request('/pinboard?review=1', $jars['owner']);
     httpCheck($status === 200 && preg_match('/rows\[(\d+)\]\[selected\]/', $html, $match) === 1, 'Pinboard review form');
@@ -72,18 +73,24 @@ try {
         && !preg_match('/\[selected\]"[^>]*\bchecked\b/', $html), 'Unchecked review preserves choice and draft');
     [$status, $html] = request('/calendar?mode=actual', $jars['owner']);
     httpCheck($status === 200 && str_contains($html, 'data-calendar-primary="actual"'), 'Actual record action rendered');
+    httpCheck(str_contains($html, 'data-calendar-ratio-dots') && str_contains($html, 'data-calendar-fab-label>추가 메뉴')
+        && !str_contains($html, 'data-calendar-primary="plan"') && !str_contains($html, 'calendar-mobile-menu-action')
+        && !str_contains($html, '>오늘 회고</a>') && !str_contains($html, '>이 날짜 회고</a>'), 'Calendar provides ratio indicators and the supporting add menu');
     httpCheck(str_contains($html, 'data-pinboard-quick-open') && str_contains($html, 'id="pinboardQuickSheet"'), 'Quick capture is available on Calendar');
     httpCheck(substr_count($html, 'data-header-search-toggle') === 1
         && preg_match('/class="aside-header-actions".*?href="\/settings".*?data-header-search-toggle/s', $html) === 1, 'Search sits next to aside settings');
     [$status, $body] = request('/pinboard/capture', $jars['owner'], ['content' => 'Rejected fixture'], true);
     httpCheck($status === 403 && json_decode($body, true)['ok'] === false, 'Quick capture requires CSRF');
-    [$status, $body] = request('/pinboard/capture', $jars['owner'], ['_csrf_token' => $tokens['owner'], 'content' => "Two\nlines"], true);
-    httpCheck($status === 422 && json_decode($body, true)['ok'] === false, 'Quick capture keeps one-line validation');
-    [$status, $body] = request('/pinboard/capture', $jars['owner'], ['_csrf_token' => $tokens['owner'], 'content' => 'Quick capture fixture'], true);
-    httpCheck($status === 201 && json_decode($body, true)['ok'] === true, 'Quick capture returns JSON success');
+    foreach ([" \n ", str_repeat('x', 1001)] as $invalidContent) {
+        [$status, $body] = request('/pinboard/capture', $jars['owner'], ['_csrf_token' => $tokens['owner'], 'content' => $invalidContent], true);
+        httpCheck($status === 422 && json_decode($body, true)['ok'] === false, 'Quick capture rejects blank and oversized records');
+    }
+    $quickContent = "Quick capture fixture\nSecond line";
+    [$status, $body] = request('/pinboard/capture', $jars['owner'], ['_csrf_token' => $tokens['owner'], 'content' => str_replace("\n", "\r\n", $quickContent)], true);
+    httpCheck($status === 201 && json_decode($body, true)['ok'] === true, 'Quick capture accepts multiple lines');
     [$status, $html] = request('/pinboard', $jars['owner']);
     httpCheck($status === 200
-        && preg_match('/<article class="pinboard-entry"[^>]*>\s*<div class="pinboard-entry-header">.*?<\/div>\s*<\/div>\s*<p class="pinboard-original">Quick capture fixture<\/p>/s', $html) === 1
+        && substr_count($html, '<p class="pinboard-original">' . $quickContent . '</p>') === 1
         && strpos($html, 'Quick capture fixture') < strpos($html, 'Live feedback fixture'), 'Newest capture appears first in full Pinboard');
     httpCheck(str_contains($html, 'class="daily-date-context pinboard-page-header"')
         && !str_contains($html, 'data-daily-date-picker')
@@ -107,14 +114,14 @@ try {
     [$status] = request('/pinboard/register', $jars['owner'], [
         '_csrf_token' => $tokens['owner'],
         'classification_mode' => 'manual',
-        'rows' => [$manual[1] => ['selected' => '1', 'type' => 'memo', 'text' => 'Quick capture fixture']],
+        'rows' => [$manual[1] => ['selected' => '1', 'type' => 'memo', 'memo_content' => $quickContent]],
     ]);
     httpCheck($status === 303, 'Manual classification saved');
     [$status, $html] = request('/pinboard', $jars['owner']);
     httpCheck($status === 200 && !str_contains($html, 'Quick capture fixture')
         && str_contains($html, 'Live feedback fixture'), 'Manual classification processes only the chosen entry');
     [$status, $html] = request('/pinboard?tab=history', $jars['owner']);
-    httpCheck($status === 200 && str_contains($html, 'Quick capture fixture')
+    httpCheck($status === 200 && str_contains($html, '<p class="pinboard-original">' . $quickContent . '</p>')
         && str_contains($html, '>반영 · 메모</small>') && !str_contains($html, 'data-pinboard-classify-open'), 'History shows original and saved classification');
     httpCheck(preg_match('/<div class="ui-menu-context">\s*<div class="daily-date-context pinboard-page-header">.*?<nav class="ui-segmented-tabs"[^>]*>(.*?)<\/nav>/s', $html, $navigation) === 1
         && substr_count($navigation[1], '<a ') === 2 && str_contains($navigation[1], 'aria-current="page">이력'), 'Header and two tabs share a sticky context');

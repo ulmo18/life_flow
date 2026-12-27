@@ -852,6 +852,21 @@ svg.bottom-nav-icon {
   background: rgba(26, 27, 58, 0.42);
 }
 
+.pinboard-quick-sheet::before {
+  content: '';
+  display: block;
+  width: 44px;
+  height: 5px;
+  margin: 0 auto var(--space-2);
+  border-radius: 999px;
+  background: var(--color-control-line);
+  pointer-events: none;
+}
+
+.pinboard-quick-sheet .ui-form-sheet-header > strong {
+  font-size: var(--font-size-lg);
+}
+
 .pinboard-quick-sheet form {
   display: grid;
   gap: var(--space-3);
@@ -860,8 +875,9 @@ svg.bottom-nav-icon {
 .pinboard-quick-sheet .pinboard-quick-content {
   --pinboard-line-height: 2rem;
   min-height: 0;
-  height: clamp(5rem, 22dvh, 10rem);
+  height: clamp(5rem, calc(var(--pinboard-sheet-viewport, 100dvh) * .23), 12rem);
   padding: 0.25rem var(--space-3) var(--space-2) 2rem;
+  border-radius: var(--radius-lg);
   line-height: var(--pinboard-line-height);
   resize: vertical;
   background-image:
@@ -870,9 +886,38 @@ svg.bottom-nav-icon {
   background-position: 0 0, 0 0.25rem;
 }
 
+.pinboard-quick-sheet .pinboard-quick-content:focus-visible {
+  outline-width: 2px;
+  outline-offset: -2px;
+  border-color: var(--color-control-line);
+}
+
 .pinboard-quick-sheet .pinboard-quick-actions {
-  grid-template-columns: auto auto;
-  justify-content: space-between;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+  box-shadow: none;
+}
+
+.pinboard-quick-sheet .pinboard-quick-actions .btn-ghost {
+  gap: var(--space-1);
+  background: var(--color-surface);
+}
+
+.pinboard-quick-sheet .pinboard-quick-actions .btn-primary:disabled {
+  opacity: .75;
+}
+
+.pinboard-quick-chevron {
+  width: 1em;
+  height: 1em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .bottom-nav-energy-orb {

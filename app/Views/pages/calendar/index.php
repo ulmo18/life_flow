@@ -33,6 +33,7 @@ $enabledBlockTemplates = array_values(array_filter($calendar['blockTemplates'] ?
     data-calendar-mode="<?= e($calendarMode) ?>"
     data-primary-mode="<?= e($calendarMode) ?>"
     data-calendar-work-mode="normal"
+    data-calendar-view="both"
     data-retrospect-auto-prompt="<?= !empty($calendar['isToday']) ? '1' : '0' ?>"
     data-plan-blocks-enabled="<?= !empty($calendar['planBlocksEnabled']) ? '1' : '0' ?>"
 >
@@ -46,20 +47,24 @@ $enabledBlockTemplates = array_values(array_filter($calendar['blockTemplates'] ?
             <?php endforeach; ?>
         </details>
     <?php endif; ?>
-    <div class="calendar-sticky-timetable-titles"><button type="button" data-calendar-view="plan" aria-pressed="false" aria-label="계획 시간표 보기 전환">계획</button><span class="calendar-work-status" data-calendar-work-status role="status" aria-live="polite"></span><button type="button" data-calendar-view="actual" aria-pressed="false" aria-label="실제 시간표 보기 전환">실제</button></div>
+    <div class="calendar-sticky-timetable-titles">
+        <button type="button" data-calendar-view="plan" aria-pressed="false" aria-label="계획 시간표 보기 전환">계획</button>
+        <div class="calendar-view-center">
+            <span class="calendar-ratio-dots" data-calendar-ratio-dots role="img" aria-label="계획과 실제 50 대 50"><span></span><span></span><span></span></span>
+            <span class="calendar-work-status" data-calendar-work-status role="status" aria-live="polite"></span>
+        </div>
+        <button type="button" data-calendar-view="actual" aria-pressed="false" aria-label="실제 시간표 보기 전환">실제</button>
+    </div>
     <?php if (!empty($calendar['todayReviewPending'])): ?>
     <a class="calendar-evening-review" data-calendar-evening-review data-today="<?= e((string) $calendar['todayDate']) ?>" href="/retrospect?date=<?= e((string) $calendar['todayDate']) ?>" <?= (int) date('G') < 22 ? 'hidden' : '' ?>><span>오늘의 흐름을 가볍게 돌아볼까요?</span><strong>회고하기 ›</strong></a>
     <?php endif; ?>
     </div>
 
     <div class="calendar-primary-actions" aria-label="일정에서 할 일">
-        <?php if ($planActivityItems === [] && empty($calendar['planSegments'])): ?><p class="form-hint" data-calendar-mode-hint="plan">배치한 계획이 없어요. 할 일을 골라 시간을 정해 보세요.</p><?php endif; ?>
-        <?php if (empty($calendar['actualSegments'])): ?><p class="form-hint" data-calendar-mode-hint="actual">기록한 실제 일정이 없어요. 방금 한 일부터 남겨 보세요.</p><?php endif; ?>
-        <button type="button" class="btn btn-primary" data-calendar-primary="plan" data-calendar-work-mode="plan-placement">계획 배치</button>
         <button type="button" class="btn btn-primary" data-calendar-primary="actual" data-actual-event-open>실제 일정 기록</button>
-        <a class="btn btn-ghost" href="/retrospect?date=<?= e($calendar['date']) ?>"><?= $calendar['isToday'] ? '오늘 회고' : '이 날짜 회고' ?></a>
     </div>
     <div class="calendar-work-mode-controls" aria-label="일정 작업 모드">
+        <button class="calendar-tablet-plan-action" type="button" data-calendar-work-mode="plan-placement" aria-pressed="false">계획 배치하기</button>
         <button type="button" data-calendar-work-mode="tag-paint" aria-pressed="false"><svg class="calendar-work-icon is-tag" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h9l9 9-8 8-9-9L3 4Z"></path><circle cx="8" cy="8" r="1"></circle></svg><span>태그 칠하기</span></button>
     </div>
 
@@ -148,7 +153,7 @@ $enabledBlockTemplates = array_values(array_filter($calendar['blockTemplates'] ?
         </section>
     </aside>
 
-    <section class="calendar-workspace" aria-label="Daily plan and actual schedule">
+    <section class="calendar-workspace" data-calendar-scroll aria-label="계획 및 실제 시간표" tabindex="0">
         <div class="calendar-timetable-pair" data-calendar-timetable-pair>
     <section class="daygrid-wrap calendar-timetable-panel is-plan" aria-label="계획 시간표" data-grid-label="계획 시간표">
         <div class="calendar-mobile-split-title calendar-timetable-title">계획</div>
@@ -377,7 +382,10 @@ $enabledBlockTemplates = array_values(array_filter($calendar['blockTemplates'] ?
                 <button type="button" data-retrospect-preview-open><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M7 8h10M7 11h4v5H7zM14 11h3M14 14h3M14 17h3"/></svg>발행 회고 보기</button>
             </div>
         </div>
-        <button type="button" class="calendar-fab-toggle" data-calendar-fab-toggle aria-label="빠른 메뉴 열기" aria-expanded="false">+</button>
+        <div class="calendar-fab-buttons">
+            <button class="calendar-fab-tag" type="button" data-calendar-work-mode="tag-paint" aria-pressed="false"><svg class="calendar-work-icon is-tag" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h9l9 9-8 8-9-9L3 4Z"></path><circle cx="8" cy="8" r="1"></circle></svg><span>태그 칠하기</span></button>
+            <button type="button" class="calendar-fab-toggle" data-calendar-fab-toggle aria-label="추가 메뉴 열기" aria-expanded="false"><span aria-hidden="true">+</span><span data-calendar-fab-label>추가 메뉴</span></button>
+        </div>
     </div>
 </main>
 

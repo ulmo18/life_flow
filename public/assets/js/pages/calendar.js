@@ -44,6 +44,15 @@
   const quickMemoInput = document.getElementById('calendarQuickMemo');
   const fab = document.querySelector('[data-calendar-fab]');
   const fabToggle = document.querySelector('[data-calendar-fab-toggle]');
+  const fabSymbol = fabToggle?.firstElementChild;
+  const fabLabel = fabToggle?.querySelector('[data-calendar-fab-label]');
+  const mobileView = window.matchMedia('(max-width: 767px)');
+  const timetableScroll = page?.querySelector('[data-calendar-scroll]');
+  const calendarScrollTop = () => mobileView.matches && timetableScroll ? timetableScroll.scrollTop : window.scrollY;
+  function scrollCalendar(top, behavior = 'auto') {
+    const target = mobileView.matches && timetableScroll ? timetableScroll : window;
+    target.scrollTo({ top, behavior });
+  }
   const fabActions = document.querySelector('[data-calendar-fab-actions]');
   const planLayer = document.getElementById('planLayer');
   const actualLayer = document.getElementById('actualLayer');
@@ -172,11 +181,11 @@
     currentTimeFocusInFlight = false;
     // Cancels a pending smooth current-time scroll at the user's current
     // position before a drag, so placement never scrolls underneath it.
-    window.scrollTo({ top: window.scrollY, behavior: 'auto' });
+    scrollCalendar(calendarScrollTop());
   }
 
   function focusCurrentTimeOnce(force = false) {
-    if (page.dataset.currentTimeFocused === '1' || window.location.hash || (!force && window.scrollY > 24)) return;
+    if (page.dataset.currentTimeFocused === '1' || window.location.hash || (!force && calendarScrollTop() > 24)) return;
 
     const navigation = window.performance?.getEntriesByType?.('navigation')?.[0];
     if (navigation?.type === 'back_forward') return;
@@ -189,11 +198,8 @@
 
     page.dataset.currentTimeFocused = '1';
     currentTimeFocusInFlight = true;
-    const targetTop = currentCell.getBoundingClientRect().top + window.scrollY - (window.innerHeight * .42);
-    window.scrollTo({
-      top: Math.max(0, targetTop),
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-    });
+    const targetTop = currentCell.getBoundingClientRect().top + calendarScrollTop() - (window.innerHeight * .42);
+    scrollCalendar(Math.max(0, targetTop), window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
     window.setTimeout(() => { currentTimeFocusInFlight = false; }, 700);
   }
 
@@ -251,19 +257,20 @@
 
   function focusSheetInput(input) {
     if (!input) return;
-    const scrollX = window.scrollX;
-    const scrollY = window.scrollY;
+    const scrollTop = calendarScrollTop();
     try {
       input.focus({ preventScroll: true });
     } catch (error) {
       input.focus();
-      window.scrollTo(scrollX, scrollY);
+      scrollCalendar(scrollTop);
     }
 
     // `focus({preventScroll:true})` preserves the timetable position.  Calling
     // scrollIntoView here used to scroll the document back to the calendar
     // header whenever a create/edit sheet was opened (including after delete).
-    window.requestAnimationFrame(() => window.scrollTo(scrollX, scrollY));
+    window.requestAnimationFrame(() => {
+      if (calendarScrollTop() !== scrollTop) scrollCalendar(scrollTop);
+    });
   }
 
   function closePanels(event) {
@@ -657,15 +664,25 @@
   let calendarMode = 'actual';
   let calendarWorkMode = 'normal';
   let calendarView = 'both';
+  let viewBeforePlanPlacement = 'both';
   let selectedPaintTagId = null;
   const tagPaintPalette = document.querySelector('[data-calendar-tag-paint-palette]');
   const activityPanel = document.querySelector('.calendar-activity-panel');
   const workStatus = document.querySelector('[data-calendar-work-status]');
+  const ratioDots = document.querySelector('[data-calendar-ratio-dots]');
+  const ratioLabels = { plan: '계획 100 대 0', both: '계획과 실제 50 대 50', actual: '실제 0 대 100' };
+  const trackViewPointer = event => {
+    if (event.pointerType && page.dataset.calendarPointer !== event.pointerType) {
+      page.dataset.calendarPointer = event.pointerType;
+    }
+  };
+  page.addEventListener('pointermove', trackViewPointer);
+  page.addEventListener('pointerdown', trackViewPointer);
 
   function updateWorkStatus(interaction = '') {
     const status = interaction || calendarWorkMode;
     const labels = { 'plan-placement':'계획 배치', 'tag-paint':'태그 칠하기', 'actual-selection':'실제 일정 입력', 'plan-selection':'계획 일정 입력', 'resize':'시간 조절', 'move':'일정 이동', 'copy':'계획 → 실제' };
-    if (!workStatus) return;
+    if (!workStatus || workStatus.dataset.status === status) return;
     workStatus.dataset.status = status;
     workStatus.textContent = labels[status] || '';
   }
@@ -674,7 +691,9 @@
     calendarView = ['plan', 'actual'].includes(view) ? view : 'both';
     page.dataset.calendarView = calendarView;
     page.dataset.primaryMode = calendarView === 'both' ? calendarMode : calendarView;
-    document.querySelectorAll('[data-calendar-view]').forEach(button => {
+    ratioDots?.setAttribute('aria-label', ratioLabels[calendarView]);
+    closeFab();
+    page.querySelectorAll('button[data-calendar-view]').forEach(button => {
       button.setAttribute('aria-pressed', String(button.dataset.calendarView === calendarView));
     });
   }
@@ -684,7 +703,7 @@
   const timetablePair = document.querySelector('[data-calendar-timetable-pair]');
   let viewSwipe = null;
   timetablePair?.addEventListener('pointerdown', event => {
-    if (event.isPrimary === false || (event.pointerType === 'mouse' && event.button !== 0) || !window.matchMedia('(max-width: 767px)').matches || calendarWorkMode !== 'normal' || event.target.closest('button, a, input, select, textarea')) return;
+    if (event.isPrimary === false || (event.pointerType === 'mouse' && event.button !== 0) || !mobileView.matches || calendarWorkMode !== 'normal' || event.target.closest('button, a, input, select, textarea')) return;
     viewSwipe = { id: event.pointerId, x: event.clientX, y: event.clientY, started: performance.now(), moving: false };
   });
   timetablePair?.addEventListener('pointermove', event => {
@@ -710,7 +729,7 @@
   timetablePair?.addEventListener('pointerup', finishViewSwipe);
   timetablePair?.addEventListener('pointercancel', () => { viewSwipe = null; });
 
-  document.querySelectorAll('[data-calendar-view]').forEach(button => {
+  page.querySelectorAll('button[data-calendar-view]').forEach(button => {
     button.addEventListener('click', () => {
       const nextView = calendarView === button.dataset.calendarView ? 'both' : button.dataset.calendarView;
       if (calendarWorkMode !== 'normal') setCalendarWorkMode('normal', true);
@@ -723,11 +742,14 @@
     page.style.setProperty('--calendar-drawer-height', `${isOpen && activityPanel ? activityPanel.offsetHeight : 0}px`);
   }
 
-  function setCalendarWorkMode(mode, updateHistory = false) {
+  function setCalendarWorkMode(mode, updateHistory = false, normalView = 'both') {
     const next = ['normal', 'plan-placement', 'tag-paint'].includes(mode) ? mode : 'normal';
+    if (next === 'plan-placement' && calendarWorkMode === 'normal') {
+      viewBeforePlanPlacement = calendarView;
+    }
     calendarWorkMode = next;
     page.dataset.calendarWorkMode = calendarWorkMode;
-    setCalendarView(next === 'plan-placement' ? 'plan' : next === 'tag-paint' ? 'actual' : 'both');
+    setCalendarView(next === 'plan-placement' ? 'plan' : next === 'tag-paint' ? 'actual' : normalView);
     updateWorkStatus();
     const compactWorkspace = window.matchMedia('(max-width: 1439px)').matches;
     document.querySelectorAll('button[data-calendar-work-mode]').forEach(button => {
@@ -765,6 +787,12 @@
         source.querySelector('[data-plan-block-source-select]')?.setAttribute('aria-pressed', 'false');
       });
     }
+  }
+
+  function closeCalendarWorkMode(updateHistory = false) {
+    const restoreView = calendarWorkMode === 'plan-placement' ? viewBeforePlanPlacement
+      : calendarWorkMode === 'tag-paint' && !mobileView.matches ? 'both' : calendarView;
+    setCalendarWorkMode('normal', updateHistory, restoreView);
   }
 
   async function paintActualEventTag(button) {
@@ -1490,7 +1518,8 @@
         const requestedMode = button.dataset.calendarWorkMode || 'normal';
         if (requestedMode === 'plan-placement') document.querySelector('[data-calendar-plan-start-guide]')?.remove();
         const isActive = page.dataset.calendarWorkMode === requestedMode;
-        setCalendarWorkMode(isActive && requestedMode !== 'normal' ? 'normal' : requestedMode, true);
+        if (requestedMode === 'normal' || isActive) closeCalendarWorkMode(true);
+        else setCalendarWorkMode(requestedMode, true);
       });
     });
     document.querySelectorAll('[data-calendar-tag-paint]').forEach(button => {
@@ -1514,7 +1543,8 @@
   });
   window.addEventListener('popstate', () => {
     const requestedMode = new URL(window.location.href).searchParams.get('workspace');
-    setCalendarWorkMode(requestedMode === 'plan-placement' || requestedMode === 'tag-paint' ? requestedMode : 'normal');
+    if (requestedMode === 'plan-placement' || requestedMode === 'tag-paint') setCalendarWorkMode(requestedMode);
+    else closeCalendarWorkMode();
   });
   actualLayer.addEventListener('click', event => {
     const block = event.target.closest('[data-event-open]');
@@ -2206,7 +2236,10 @@
   actualDaygrid?.addEventListener('contextmenu', event => {
     if (actualSelection?.active || actualTouchSelection?.active) event.preventDefault();
   });
-  window.addEventListener('scroll', () => { clearActualPointerSelection(); clearActualTouchSelection(); }, true);
+  window.addEventListener('scroll', () => {
+    if (actualSelection) clearActualPointerSelection();
+    if (actualTouchSelection) clearActualTouchSelection();
+  }, { capture: true, passive: true });
   window.addEventListener('pagehide', () => { clearActualPointerSelection(); clearActualTouchSelection(); });
 
   window.LifeFlowCalendarResizeHold(actualLayer, {
@@ -2835,8 +2868,8 @@
     form.addEventListener('change', refresh);
     refresh();
   });
-  // Both grids now belong to one document scroll context. Preserve the server
-  // selected tab so mobile layout and URL mode do not jump on page load.
+  // Preserve the server-selected tab so the mobile layout and URL mode
+  // do not jump on page load.
   setCalendarMode(page.dataset.calendarMode || 'actual');
   const requestedPlanItem = new URL(window.location.href).searchParams.get('place_item');
   if (requestedPlanItem && /^\d+$/.test(requestedPlanItem)) {
@@ -2900,7 +2933,7 @@
 
   function preserveCalendarScroll() {
     try {
-      window.sessionStorage.setItem(calendarScrollKey, String(window.scrollY));
+      window.sessionStorage.setItem(calendarScrollKey, String(calendarScrollTop()));
     } catch (error) { /* Session storage can be unavailable in private contexts. */ }
   }
 
@@ -2912,7 +2945,7 @@
       window.sessionStorage.removeItem(calendarScrollKey);
       const top = Number.parseInt(stored, 10);
       if (!Number.isInteger(top) || top < 0) return;
-      const restore = () => window.scrollTo({ top, behavior: 'auto' });
+      const restore = () => scrollCalendar(top);
       restore();
       window.requestAnimationFrame(() => {
         restore();
@@ -3427,14 +3460,32 @@
   function closeFab() {
     if (!fab || !fabToggle || !fabActions) return;
     fab.classList.remove('is-open');
-    fabToggle.textContent = '+';
-    fabToggle.setAttribute('aria-expanded', 'false');
-    fabToggle.setAttribute('aria-label', '빠른 메뉴 열기');
     fabActions.hidden = true;
+    syncFabToggle();
   }
 
+  function syncFabToggle(open = false) {
+    if (!fabToggle || !fabSymbol || !fabLabel) return;
+    const directView = mobileView.matches && calendarView !== 'both';
+    const label = directView ? (calendarView === 'plan' ? '계획 배치하기' : '실제 일정 기록') : '추가 메뉴';
+    fabLabel.textContent = label;
+    fabSymbol.textContent = open ? '×' : '+';
+    fabToggle.setAttribute('aria-label', directView ? label : label + (open ? ' 닫기' : ' 열기'));
+    if (directView) fabToggle.removeAttribute('aria-expanded');
+    else fabToggle.setAttribute('aria-expanded', String(open));
+  }
+
+  mobileView.addEventListener('change', closeFab);
   fabToggle?.addEventListener('click', event => {
     event.stopPropagation();
+    if (mobileView.matches && calendarView === 'plan') {
+      setCalendarWorkMode('plan-placement', true);
+      return;
+    }
+    if (mobileView.matches && calendarView === 'actual') {
+      openEventSheet(null, null, 'timed', true);
+      return;
+    }
     const willOpen = !fab?.classList.contains('is-open');
     if (!willOpen) {
       closeFab();
@@ -3442,9 +3493,7 @@
     }
     fab?.classList.add('is-open');
     fabActions.hidden = false;
-    fabToggle.textContent = '×';
-    fabToggle.setAttribute('aria-expanded', 'true');
-    fabToggle.setAttribute('aria-label', '빠른 메뉴 닫기');
+    syncFabToggle(true);
   });
 
   document.addEventListener('click', event => {

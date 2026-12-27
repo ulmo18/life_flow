@@ -8,13 +8,13 @@ const end = source.indexOf("  actualDaygrid?.addEventListener('pointerdown'", st
 assert.ok(start >= 0 && end > start);
 const listeners = {}, gridListeners = {};
 const windowListeners = {};
-let timer, opened = [], previews = [], bridgeCalls = [], conflict = false, prevented = false;
+let timer, opened = [], previews = [], bridgeCalls = [], conflict = false, prevented = false, statusUpdates = 0;
 const context = {
   actualDaygrid:{addEventListener(type, fn){gridListeners[type] = fn;}, classList:{add(){}, remove(){}}},
   document:{addEventListener(type, fn){listeners[type] = fn;}},
   window:{addEventListener(type, fn){windowListeners[type]=fn;}, setTimeout(fn){timer = fn; return 1;}, clearTimeout(){timer = null;}, LifeFlowAndroidBridge:{setPullToRefreshEnabled(value){bridgeCalls.push(value); return true;}}},
   navigator:{}, calendarWorkMode:'normal', actualGridIndexFromPoint(x){return x;},
-  updateWorkStatus(){}, clearActualPreview(){}, previewActualRange(start, end){previews.push([start, end]);},
+  updateWorkStatus(){statusUpdates++;}, clearActualPreview(){}, previewActualRange(start, end){previews.push([start, end]);},
   actualRangeFromStartAndPointer(start, end){return {start:Math.min(start, end), end:Math.max(start, end) + 1};},
   hasActualConflict(){return conflict;}, showCalendarToast(){}, openEventSheet(start, end){opened.push([start, end]);},
 };
@@ -38,6 +38,11 @@ context.calendarWorkMode = 'normal'; conflict = false;
 const pointerEnd = source.indexOf('  window.LifeFlowCalendarResizeHold(actualLayer', end);
 assert.ok(pointerEnd > end);
 vm.runInNewContext('let actualSelection = null;\n' + source.slice(end, pointerEnd), context);
+const updatesBeforeScroll = statusUpdates;
+windowListeners.scroll();
+assert.equal(statusUpdates, updatesBeforeScroll, 'Ordinary scrolling leaves the work status alone');
+begin(42); timer(); windowListeners.scroll(); finish(42);
+assert.equal(opened.length, 0, 'Scroll still cancels an active touch selection');
 function pointer(type, x){return {pointerType:type, pointerId:2, isPrimary:true, button:0, clientX:x, clientY:0, target:{closest(){return null;}}, preventDefault(){}};}
 gridListeners.pointerdown(pointer('mouse', 42)); gridListeners.pointerup(pointer('mouse', 42));
 assert.equal(opened.length, 0, 'Short mouse click must not register');

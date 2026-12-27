@@ -79,11 +79,11 @@ final class PinboardController
         }
         if (!$json) $this->checkCsrf();
         $return = ($_POST['return_to'] ?? '') === 'dashboard' ? '/dashboard' : '/pinboard';
-        $content = is_string($_POST['content'] ?? null) ? trim($_POST['content']) : '';
+        $content = is_string($_POST['content'] ?? null) ? trim(str_replace(["\r\n", "\r"], "\n", $_POST['content'])) : '';
         $error = '';
         $status = 422;
-        if ($content === '' || mb_strlen($content) > 1000 || preg_match('/\R/u', $content) !== 0) {
-            $error = '한 줄로 1~1,000자를 입력해 주세요.';
+        if ($content === '' || mb_strlen($content) > 1000) {
+            $error = '1~1,000자를 입력해 주세요.';
         } else {
             try {
                 (new PinboardRepository())->capture($this->userId(), $content, date_default_timezone_get());

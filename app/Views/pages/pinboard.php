@@ -35,8 +35,8 @@
             <div class="ui-list-surface ui-empty-state">
                 <strong><?= $isCurrent ? '미분류 기록이 없어요.' : '기록 이력이 없어요.' ?></strong>
                 <?php if ($isCurrent && $page === 1): ?>
-                    <p>막노트에 기록하면 여기에서 분류할 수 있어요.</p>
-                    <a class="btn btn-primary" href="/dashboard#pinboard-capture" data-pinboard-quick-open aria-haspopup="dialog" aria-controls="pinboardQuickSheet">막노트 열기</a>
+                    <p>핀보드에 기록하면 여기에서 분류할 수 있어요.</p>
+                    <a class="btn btn-primary" href="/dashboard#pinboard-capture" data-pinboard-quick-open aria-haspopup="dialog" aria-controls="pinboardQuickSheet">기록 추가</a>
                 <?php endif; ?>
             </div>
         <?php endif; ?>

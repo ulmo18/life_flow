@@ -237,6 +237,7 @@ Read this file before changing menu behavior, menu navigation, calendar presenta
 - See `docs/notification-feature-implementation.md` before changing Android bridge notification payloads or Settings notification behavior.
 
 - On mobile, a quick horizontal swipe on empty Calendar grid space moves between Plan-only, split and Actual-only views. Plan-only puts the time labels on the right; long-press selection and block manipulation remain separate.
+- The mobile timetable titles show the current ratio with three dots and the screen edges hint at available swipe directions. The bottom action follows the ratio, and tag painting appears in Actual-only.
 - Browsing a published report preserves the shared daily selected date independently of the report date.
 
 - Daily-template detail keeps Delete and Edit fixed above bottom navigation. Delete requires a 1.5-second hold; creation and editing use a labelled back button without a large title.

@@ -3,8 +3,8 @@
     <form method="post" action="/pinboard/capture">
         <input type="hidden" name="_csrf_token" value="<?= e($csrfToken) ?>">
         <input type="hidden" name="return_to" value="<?= e($quickReturn) ?>">
-        <label class="form-label" for="pinboardCapture">한 줄 기록</label>
-        <input class="input" id="pinboardCapture" name="content" maxlength="1000" required autocomplete="off" value="<?= e($captureFlash['text']) ?>" <?= $captureFlash['notice'] !== '' || $captureFlash['error'] !== '' ? 'autofocus' : '' ?>>
+        <label class="form-label" for="pinboardCapture">기록 내용</label>
+        <textarea class="input" id="pinboardCapture" name="content" rows="3" maxlength="1000" required <?= $captureFlash['notice'] !== '' || $captureFlash['error'] !== '' ? 'autofocus' : '' ?>><?= e($captureFlash['text']) ?></textarea>
         <div class="ui-panel-actions">
             <?php if ($quickReturn === 'dashboard'): ?><a class="btn btn-ghost" href="/pinboard">핀보드 열기</a><?php endif; ?>
             <button class="btn btn-<?= $quickReturn === 'dashboard' ? 'secondary' : 'primary' ?>" type="submit">핀보드에 저장</button>
