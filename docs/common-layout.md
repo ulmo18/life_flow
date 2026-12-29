@@ -113,7 +113,7 @@ Read this file before changing the header, aside menu, bottom navigator, shared 
 - To-do dialogs, reusable Plan-block editing and Calendar dialogs contain Tab within the visible sheet as well. To-do creation and Plan-block sheets restore their opener. Calendar restores its original visible trigger, falling back to the quick-menu toggle when the originating menu action has become hidden. Calendar's separate Plan-create sheet also supports Escape. Existing drag cancellation and inline selection-view back behavior remain separate.
 - Daily Retrospect, Routine, To-do, and Memo primary actions use the shared centered floating button above the navigator. The bottom navigation shell, including the separate Execution Energy HUD, stays below the floating-action area. Compact page-header actions use a shared 36px secondary pill so Today, Routine Management, and Retrospect controls remain visually consistent.
 - Shared `.btn` styling applies the same inherited app font, centering and no-underline treatment to both buttons and links, including Retrospect empty-state actions. Shared close controls show the standard visible keyboard-focus outline.
-- Compact header actions rendered as links remove the browser's default underline while retaining their visible focus outline. Routine and To-do reuse the shared sticky date context; their respective management links remain below it.
+- Compact header actions rendered as links remove the browser's default underline while retaining their visible focus outline. Routine and To-do reuse the shared sticky date context. The To-do agenda aligns the date left and the day navigation controls right within the shared swipe zone.
 - The aside fills the viewport, begins at the top, and scrolls internally when its navigation content is taller than the screen.
 
 ## Input bottom sheets
@@ -192,7 +192,7 @@ To-do, Retrospect (including published reports), recurring Plan, Routine Managem
 
 Pinboard places its mobile header and its Current and History tabs in the same sticky menu context, with the header first.
 
-Dashboard replaces its old quick-menu cards with a four-column app-icon card. Configured entries come from config/app.php; ORESEED opens the user-supplied /sub/oreseed.html in the same tab. See dashboard-feature-implementation.md for changed files and checks.
+Dashboard uses a compact status line and one shared Today list. The bottom navigator and Dashboard controls use the shared Lucide renderer in `app/Views/components/lucide-icon.php`. See dashboard-feature-implementation.md for details.
 
 ## Menu labels and duplicate introductions (2026-11-13)
 

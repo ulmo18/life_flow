@@ -24,7 +24,9 @@ final class TodoController
     {
         $date = $this->normalizeDate(is_string($_GET['date'] ?? null) ? (string) $_GET['date'] : '');
         $today = date('Y-m-d');
+        if ($date === \App\Models\CalendarRepository::SOMEDAY_DATE) $date = $today;
         $todo = $this->todoService->getDateData($this->userId(), $date);
+        $agenda = $this->todoService->getAgenda($this->userId(), $date);
         $routineService = new RoutineService();
         $routineEditors = [];
         foreach (array_unique(array_column($todo['activityItems'], 'routineId')) as $routineId) {
@@ -39,6 +41,7 @@ final class TodoController
         $this->render('pages/todo/index', [
             'title' => t('todo.title'),
             'todo' => $todo,
+            'agenda' => $agenda,
             'routineEditors' => $routineEditors,
             'routineGoalOptions' => $routineEditors === [] ? [] : (new \App\Services\GoalService())->activeGoalOptions($this->userId()),
             'defaultReminderTime' => $routineService->defaultReminderTime(),
@@ -110,11 +113,15 @@ final class TodoController
             exit;
         }
         $result = $this->todoService->create($this->userId(), $_POST);
+        if ($result['ok'] && ($_POST['agenda_form'] ?? '') === '1') $_SESSION['flash_success'] = $result['message'];
         if ($this->isJsonRequest()) {
             $this->respond($result, (int) ($result['status'] ?? ($result['ok'] ? 201 : 422)));
         }
         if ($result['ok']) {
             $_SESSION['flash_success'] = $result['message'];
+            if (empty($_POST['return_to']) && isset($result['date'])) {
+                $returnPath = $this->returnPath(null, $result['date']);
+            }
         } else {
             $_SESSION['errors'] = ['general' => $result['message']];
         }
@@ -137,7 +144,7 @@ final class TodoController
             $_SESSION['errors'] = ['general' => $result['message']];
         }
 
-        header('Location: /todo');
+        header('Location: ' . $this->returnPath(null, $result['date'] ?? ($_POST['view_date'] ?? null)));
         exit;
     }
 
@@ -155,7 +162,7 @@ final class TodoController
             error_log('[todo] status update failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             $this->respond(['ok' => false, 'message' => '상태를 변경하지 못했습니다. 다시 시도해 주세요.'], 500);
         }
-        $this->respond(['ok' => true, 'status' => $status], 200);
+        $this->respond($result, 200);
     }
 
     public function showFollowup(): void
@@ -178,6 +185,16 @@ final class TodoController
         $result = $this->todoService->registerCarryover($this->userId(), $_POST);
         if ($result['ok']) $_SESSION['flash_success'] = $result['message'];
         $this->respond($result, $result['status'] ?? 200);
+    }
+
+    public function moveAgenda(): void
+    {
+        if (!Csrf::verify($_POST['_csrf_token'] ?? null)) {
+            $this->respond(['ok' => false, 'message' => '요청이 만료되었습니다.'], 403);
+        }
+        $result = $this->todoService->moveAgenda($this->userId(), $_POST);
+        if ($result['ok']) $_SESSION['flash_success'] = $result['message'];
+        $this->respond($result, $result['ok'] ? 200 : 422);
     }
 
     public function delete(): void

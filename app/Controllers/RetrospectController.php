@@ -8,6 +8,7 @@ use App\Core\Csrf;
 use App\Services\RetrospectService;
 use App\Services\ExecutionEnergyService;
 use App\Services\DailyDateAppearanceService;
+use App\Services\TodoService;
 
 final class RetrospectController
 {
@@ -40,6 +41,7 @@ final class RetrospectController
         $this->render('pages/retrospect/index', [
             'title' => t('nav.retrospect'),
             'retrospect' => $retrospect,
+            'reviewAgenda' => $view === 'daily' && $retrospect['canEdit'] ? (new TodoService())->getReviewAgenda($this->userId(), $retrospect['date']) : [],
             'dailyDateClass' => (new DailyDateAppearanceService())->getClass((string) $retrospect['date']),
             'executionEnergy' => $view === 'daily' ? $this->executionEnergyService->getDayData($this->userId(), $date) : [],
             'selectedView' => $view,

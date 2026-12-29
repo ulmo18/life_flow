@@ -346,14 +346,36 @@ final class AuthController
 
     public function dashboard(): void
     {
-        $config = require __DIR__ . '/../../config/app.php';
         $this->render('pages/dashboard', [
-            'dashboardApps' => $config['dashboard_apps'] ?? [],
             'captureFlash' => PinboardController::takeCaptureFlash(),
+            'statusFlash' => $_SESSION['dashboard_status'] ?? null,
             'csrfToken' => Csrf::token(),
             'dashboard' => (new \App\Services\DashboardService())->getData((int) ($_SESSION['user_id'] ?? 0)),
             'pageStyles' => ['/assets/css/pages/dashboard.css?v=' . filemtime(dirname(__DIR__, 2) . '/public/assets/css/pages/dashboard.css')],
+            'pageScripts' => ['/assets/js/pages/dashboard.js?v=' . filemtime(dirname(__DIR__, 2) . '/public/assets/js/pages/dashboard.js')],
         ]);
+        unset($_SESSION['dashboard_status']);
+    }
+
+    public function dashboardStatus(): void
+    {
+        $token = $_POST['_csrf_token'] ?? null;
+        if (!Csrf::verify(is_string($token) ? $token : null)) {
+            http_response_code(403);
+            return;
+        }
+        $id = filter_var($_POST['item_id'] ?? null, FILTER_VALIDATE_INT);
+        $status = $_POST['status'] ?? '';
+        try {
+            $result = $id > 0 && is_string($status)
+                ? (new \App\Services\DashboardService())->changeStatus((int) $_SESSION['user_id'], $id, $status)
+                : ['ok' => false, 'message' => '항목을 확인해 주세요.'];
+        } catch (Throwable $exception) {
+            error_log('[dashboard] status change failed' . \App\Core\SecurityLog::exceptionDetails($exception));
+            $result = ['ok' => false, 'message' => '상태를 변경하지 못했어요. 다시 시도해 주세요.'];
+        }
+        $_SESSION['dashboard_status'] = $result;
+        header('Location: /dashboard', true, 303);
     }
 
     public function retrospect(): void

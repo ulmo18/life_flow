@@ -465,8 +465,8 @@ final class CalendarController
         $detach = (string) ($_POST['actual_link_action'] ?? 'keep') === 'detach_all';
         $manualStatus = array_key_exists('manual_status', $_POST) ? (is_string($_POST['manual_status']) ? $_POST['manual_status'] : '') : null;
         if ($blockId !== false && $blockId > 0 && $this->calendarService->planBlockFollowsTodo($this->userId(), (int) $blockId)) {
-            if ($this->isJsonRequest()) $this->respondJson(['ok' => false, 'message' => '상태와 중요도는 할 일에서 변경해 주세요.'], 422);
-            $this->redirectWithErrors($this->calendarPath($date, 'plan'), ['general' => '상태와 중요도는 할 일에서 변경해 주세요.']);
+            if ($this->isJsonRequest()) $this->respondJson(['ok' => false, 'message' => '중요도는 할 일에서 변경해 주세요.'], 422);
+            $this->redirectWithErrors($this->calendarPath($date, 'plan'), ['general' => '중요도는 할 일에서 변경해 주세요.']);
         }
         if ($blockId === false || $blockId <= 0 || !$this->calendarService->updateDailyPlanBlockDetails($this->userId(), (int) $blockId, $importance, $detach, $manualStatus)) {
             if ($this->isJsonRequest()) $this->respondJson(['ok' => false, 'message' => '계획 수정에 실패했습니다.'], 422);
@@ -482,13 +482,10 @@ final class CalendarController
         if (!Csrf::verify($_POST['_csrf_token'] ?? null)) $this->respondJson(['ok' => false, 'message' => '요청이 만료되었습니다.'], 403);
         $id = filter_var($_POST['daily_plan_block_id'] ?? null, FILTER_VALIDATE_INT);
         $status = is_string($_POST['manual_status'] ?? null) ? $_POST['manual_status'] : '';
-        if ($id !== false && $id > 0 && $this->calendarService->planBlockFollowsTodo($this->userId(), (int) $id)) {
-            $this->respondJson(['ok' => false, 'message' => '상태는 할 일에서 변경해 주세요.'], 422);
-        }
         if ($id === false || $id <= 0 || !$this->calendarService->updateDailyPlanBlockStatus($this->userId(), (int) $id, $status)) {
-            $this->respondJson(['ok' => false, 'message' => $status === 'completed' ? '실제 일정을 연결한 뒤 완료할 수 있어요.' : '상태를 변경하지 못했습니다.'], 422);
+            $this->respondJson(['ok' => false, 'message' => '계획 상태를 변경하지 못했습니다.'], 422);
         }
-        $this->respondJson(['ok' => true, 'status' => $status]);
+        $this->respondJson(['ok' => true, 'status' => $status, 'todoStatus' => $this->calendarService->planBlockTodoStatus($this->userId(), (int) $id)]);
     }
 
     public function detachPlanBlockActuals(): void

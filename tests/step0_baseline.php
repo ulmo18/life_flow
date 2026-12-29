@@ -338,7 +338,7 @@ $tests['routine 60-day feedback uses a frozen published snapshot'] = static func
     $db->prepare('UPDATE retrospect_report_routine_items SET completed_dates_snapshot = ? WHERE report_id = ?')->execute([json_encode($oldDates, JSON_THROW_ON_ERROR), $reportId]);
     assertSameValue('routine_60_days', $service->getPublishedReportData($userId, $date)['feedback']['rule'] ?? null, 'Legacy arrays must retain their supported 60-day milestone.');
 };
-$tests['plan block manual status remains independent and completion follows actual links'] = static function (): void {
+$tests['plan block state is independent of actual links'] = static function (): void {
     $db = Database::connection();
     $userId = seedUser($db, 'block-status@example.test');
     $otherUser = seedUser($db, 'block-status-other@example.test');
@@ -349,17 +349,17 @@ $tests['plan block manual status remains independent and completion follows actu
     $first = $repo->createDailyPlanBlock($userId, (int) $item, 24, 30);
     $second = $repo->createDailyPlanBlock($userId, (int) $item, 36, 42);
     assertTrueValue($first !== null && $second !== null, 'Two blocks must exist.');
-    foreach (['cancelled', 'external', 'pending'] as $status) {
+    foreach (['cancelled', 'pending'] as $status) {
         assertTrueValue($service->updateDailyPlanBlockDetails($userId, (int) $second, 'B', false, $status), 'Each manual status should save.');
     }
-    assertTrueValue($service->updateDailyPlanBlockDetails($userId, (int) $first, 'B', false, 'postponed'), 'Manual status should save.');
-    assertTrueValue(!$service->updateDailyPlanBlockDetails($userId, (int) $second, 'B', false, 'completed'), 'Completed must not be manually selectable.');
+    assertTrueValue($service->updateDailyPlanBlockDetails($userId, (int) $first, 'B', false, 'completed'), 'Manual completion should save.');
+    assertTrueValue(!$service->updateDailyPlanBlockDetails($userId, (int) $second, 'B', false, 'external'), 'Delegation is a Todo-only status.');
     assertTrueValue(!$service->updateDailyPlanBlockDetails($otherUser, (int) $first, 'B', false, 'cancelled'), 'Other users cannot update status.');
     $day = $repo->findDay($userId, $date);
     $blocks = $repo->getDailyPlanBlocksForDay($userId, (int) $day['id']);
-    assertSameValue(['postponed', 'pending'], array_column($blocks, 'manual_status'), 'Each block must retain its own manual status.');
+    assertSameValue(['completed', 'pending'], array_column($blocks, 'manual_status'), 'Each block must retain its own manual status.');
     $segments = $service->getDayViewData($userId, $date)['planSegments'];
-    assertSameValue('pending', $segments[0]['manualStatus'], 'Calendar follows the To-do state rather than the stored legacy block state.');
+    assertSameValue('completed', $segments[0]['manualStatus'], 'Calendar reflects the block state.');
     $actual = $repo->createActualFromDailyPlanBlock($userId, $date, (int) $first, 24, 27);
     assertTrueValue($actual !== null, 'Linked actual should save.');
     $secondActual = $repo->createActualFromDailyPlanBlock($userId, $date, (int) $first, 27, 30);
@@ -370,7 +370,7 @@ $tests['plan block manual status remains independent and completion follows actu
     assertTrueValue($segments[0]['isLinked'], 'Calendar must receive completion from the linked actual.');
     assertSameValue(2, $segments[0]['actualCount'], 'Calendar detail should show both Actual records.');
     assertSameValue(60, $segments[0]['actualMinutes'], 'Calendar detail should show total Actual minutes.');
-    assertTrueValue($service->updateDailyPlanBlockDetails($userId, (int) $first, 'B', false, 'in_progress'), 'A linked block can be in progress.');
+    assertTrueValue($service->updateDailyPlanBlockDetails($userId, (int) $first, 'B', false, 'cancelled'), 'A linked block can be cancelled.');
     assertTrueValue($service->updateDailyPlanBlockStatus($userId, (int) $first, 'completed'), 'A linked block can be completed.');
     assertTrueValue($repo->softDeleteEvent($userId, (int) $actual), 'One Actual can be deleted.');
     $blocks = $repo->getDailyPlanBlocksForDay($userId, (int) $day['id']);
@@ -378,27 +378,27 @@ $tests['plan block manual status remains independent and completion follows actu
     assertSameValue('completed', $blocks[0]['manual_status'], 'Completed remains while a link remains.');
     assertTrueValue($service->updateDailyPlanBlockDetails($userId, (int) $first, 'B', true), 'Actual links can be removed.');
     $blocks = $repo->getDailyPlanBlocksForDay($userId, (int) $day['id']);
-    assertSameValue('pending', $blocks[0]['manual_status'], 'Removing the final link resets manual status.');
+    assertSameValue('completed', $blocks[0]['manual_status'], 'Removing the final link preserves manual status.');
     assertTrueValue(!(bool) $blocks[0]['is_linked'], 'Unlink removes completion.');
     assertTrueValue($service->updateDailyPlanBlockDetails($userId, (int) $second, 'B', false, 'cancelled'), 'Second block status should save.');
-    $deletedActual = $repo->createActualFromDailyPlanBlock($userId, $date, (int) $second, 36, 39);
+    $deletedActual = $repo->createActualEvent($userId, $date, 'Linked', 'timed', 36, 39, (int) $item, null, '', (int) $second);
     assertTrueValue($deletedActual !== null && $repo->softDeleteEvent($userId, (int) $deletedActual), 'Last Actual can be deleted.');
     $blocks = $repo->getDailyPlanBlocksForDay($userId, (int) $day['id']);
-    assertSameValue('pending', $blocks[1]['manual_status'], 'Deleting the last Actual resets the state.');
-    assertTrueValue($service->updateDailyPlanBlockDetails($userId, (int) $second, 'B', false, 'external'), 'Status should be editable after deletion.');
+    assertSameValue('cancelled', $blocks[1]['manual_status'], 'Deleting the last Actual preserves the state.');
+    assertTrueValue($service->updateDailyPlanBlockDetails($userId, (int) $second, 'B', false, 'completed'), 'Status should be editable after deletion.');
     $editedActual = $repo->createActualFromDailyPlanBlock($userId, $date, (int) $second, 39, 42);
     assertTrueValue($editedActual !== null && $repo->updateActualEvent($userId, (int) $editedActual, $date, 'Actual', 'timed', 39, 42, null, null, ''), 'Editing an Actual can remove the plan link.');
     $blocks = $repo->getDailyPlanBlocksForDay($userId, (int) $day['id']);
-    assertSameValue('pending', $blocks[1]['manual_status'], 'Changing an Actual link resets the state.');
+    assertSameValue('completed', $blocks[1]['manual_status'], 'Changing an Actual link preserves the state.');
     $thirdItem = $repo->createDailyPlanItem($userId, $date, 'Detach from item', 'C', null, 54, 60, null);
     $thirdBlocks = $repo->getDailyPlanBlocks($userId, (int) $thirdItem);
     $thirdBlock = (int) $thirdBlocks[0]['id'];
-    assertTrueValue($service->updateDailyPlanBlockDetails($userId, $thirdBlock, 'C', false, 'external'), 'Third block state should save.');
+    assertTrueValue($service->updateDailyPlanBlockDetails($userId, $thirdBlock, 'C', false, 'completed'), 'Third block state should save.');
     assertTrueValue($repo->createActualFromDailyPlanBlock($userId, $date, $thirdBlock, 54, 60) !== null, 'Third block Actual should save.');
     assertTrueValue($repo->updateDailyPlanItem($userId, (int) $thirdItem, 'Detach from item', 'C', null, 54, 60, null, 'detach'), 'Editing the source can detach an Actual.');
     $blocks = $repo->getDailyPlanBlocksForDay($userId, (int) $day['id']);
     $thirdRows = array_values(array_filter($blocks, static fn(array $block): bool => (int) $block['daily_plan_block_id'] === $thirdBlock));
-    assertSameValue('pending', $thirdRows[0]['manual_status'], 'Detaching resets the state.');
+    assertSameValue('completed', $thirdRows[0]['manual_status'], 'Detaching preserves the state.');
 };
 $tests['retrospect distinguishes no plans and ambiguous item-only links'] = static function (): void {
     $db = Database::connection();
@@ -418,7 +418,8 @@ $tests['retrospect distinguishes no plans and ambiguous item-only links'] = stat
     $item = $repo->createDailyPlanItem($userId, $date, 'Plan', 'B', null, null, null, null);
     $repo->createDailyPlanBlock($userId, (int) $item, 24, 30);
     $repo->createDailyPlanBlock($userId, (int) $item, 36, 42);
-    assertTrueValue($repo->createActualEvent($userId, $date, 'Actual', 'timed', 24, 27, (int) $item, null, '') !== null, 'Item-only Actual fixture should save.');
+    $legacyActual = $repo->createActualEvent($userId, $date, 'Actual', 'timed', 24, 27, null, null, '');
+    $db->prepare('UPDATE calendar_events SET daily_plan_item_id = ? WHERE id = ?')->execute([$item, $legacyActual]);
     $page = $service->getPageData($userId, $date, 'time');
     assertSameValue(0, $page['summary']['planLinkedCount'], 'Ambiguous item link must not count for either block.');
     assertSameValue('블록 미확인', $page['summary']['planAchievementLabel'], 'An ambiguous rate must not be presented as certain.');
@@ -644,7 +645,7 @@ $tests['a plan block can be stored and linked to an Actual without replacing the
     assertSameValue(1, count($repository->getDailyPlanBlocks($userId, (int) $itemId)), 'Deleting one block must retain its sibling.');
 };
 
-$tests['existing Actual link is one-to-one and independent Actual events remain editable'] = static function (): void {
+$tests['Actual requires a Plan block link and independent events remain editable'] = static function (): void {
     $db = Database::connection();
     $userId = seedUser($db, 'actual-link@example.test');
     $repository = new CalendarRepository();
@@ -652,10 +653,11 @@ $tests['existing Actual link is one-to-one and independent Actual events remain 
     $itemId = $repository->createDailyPlanItem($userId, $date, 'Linked plan', 'C', null, 42, 48, null);
     assertTrueValue($itemId !== null, 'Linked plan should be created.');
 
-    $linkedEventId = $repository->createActualEvent($userId, $date, 'Linked plan', 'timed', 42, 48, (int) $itemId, null, '');
+    $block = (int) $repository->getDailyPlanBlocks($userId, (int) $itemId)[0]['id'];
+    $linkedEventId = $repository->createActualFromDailyPlanBlock($userId, $date, $block, 42, 48);
     assertTrueValue($linkedEventId !== null, 'First linked Actual should be created.');
     $secondLink = $repository->createActualEvent($userId, $date, 'Duplicate link', 'timed', 54, 60, (int) $itemId, null, '');
-    assertSameValue(null, $secondLink, 'Current baseline must reject a second active Actual link.');
+    assertSameValue(null, $secondLink, 'New Actuals cannot link directly to an item.');
 
     $independentId = $repository->createActualEvent($userId, $date, 'Independent Actual', 'timed', 66, 72, null, null, 'first');
     assertTrueValue($independentId !== null, 'Independent Actual should be created.');
@@ -742,7 +744,7 @@ $tests['Retrospect tag ordering preserves multi-tag and published snapshots'] = 
     assertSameValue(['05:00 ~ 05:30', '05:30 ~ 06:00'], array_column($snapshot['scheduleItems'][1]['linkedActuals'], 'timeRange'), 'Linked Actuals must remain in chronological order when grouped by tag.');
 };
 
-$tests['To-do completion is derived from a linked Actual event'] = static function (): void {
+$tests['dashboard completion copies timed blocks and completes the Todo'] = static function (): void {
     $db = Database::connection();
     $userId = seedUser($db, 'todo-complete@example.test');
     $repository = new CalendarRepository();
@@ -753,9 +755,9 @@ $tests['To-do completion is derived from a linked Actual event'] = static functi
     $result = (new TodoService())->complete($userId, (int) $itemId, null, null);
     assertTrueValue((bool) $result['ok'], 'Completing a timed To-do should create a linked Actual event.');
     $todo = (new TodoService())->getTodayData($userId);
-    assertSameValue(0, count($todo['completedItems']), 'An item-only Actual must not complete a specific block.');
-    assertSameValue((int) $itemId, (int) $todo['pendingItems'][0]['id'], 'The plan remains pending until its block is explicitly completed.');
-    assertSameValue('13:00–14:00', $todo['pendingItems'][0]['timeRange'], 'An unfinished block displays its planned time.');
+    assertSameValue(1, count($todo['completedItems']), 'Timed Todo completes.');
+    assertSameValue((int) $itemId, (int) $todo['completedItems'][0]['id'], 'The correct Todo completes.');
+    assertSameValue('completed', $todo['completedItems'][0]['planBlocks'][0]['status'], 'The Plan completes with the Todo.');
 };
 
 $tests['todo displays pending block ranges and hides other block states'] = static function (): void {
@@ -770,9 +772,9 @@ $tests['todo displays pending block ranges and hides other block states'] = stat
     assertSameValue('09:00–10:00 · 14:00–15:00', $service->getTodayData($userId)['pendingItems'][0]['timeRange'], 'Pending block ranges should be listed in order.');
     assertTrueValue($repository->updateDailyPlanBlockDetails($userId, (int) $first, 'D', false, 'cancelled'), 'First block should cancel.');
     assertSameValue('09:00–10:00 · 14:00–15:00', $service->getTodayData($userId)['pendingItems'][0]['timeRange'], 'Source plan times do not depend on block status.');
-    assertTrueValue($repository->updateDailyPlanBlockDetails($userId, (int) $second, 'D', false, 'postponed'), 'Second block should postpone.');
+    assertTrueValue(!$repository->updateDailyPlanBlockDetails($userId, (int) $second, 'D', false, 'postponed'), 'Postponing is a Todo-only status.');
     assertSameValue('09:00–10:00 · 14:00–15:00', $service->getTodayData($userId)['pendingItems'][0]['timeRange'], 'Block states do not change source status.');
-    assertTrueValue($repository->updateDailyPlanBlockDetails($userId, (int) $second, 'D', false, 'external'), 'Second block should be externally handled.');
+    assertTrueValue(!$repository->updateDailyPlanBlockDetails($userId, (int) $second, 'D', false, 'external'), 'Delegating is a Todo-only status.');
     assertSameValue('09:00–10:00 · 14:00–15:00', $service->getTodayData($userId)['pendingItems'][0]['timeRange'], 'Block states do not hide source times.');
     assertTrueValue($repository->updateDailyPlanBlockDetails($userId, (int) $second, 'D', false, 'pending'), 'Second block should return to pending.');
     assertTrueValue($repository->createActualEvent($userId, $date, 'Actual one', 'timed', 60, 63, (int) $item, null, '', (int) $second) !== null, 'First Actual should link.');
@@ -790,7 +792,7 @@ $tests['todo displays pending block ranges and hides other block states'] = stat
     assertSameValue(t('todo.actual_time', ['time' => '10:00–10:30 · 11:00–11:30 · 12:00–12:30']), $service->getTodayData($userId)['completedItems'][0]['timeRange'], 'Completed item should show every linked Actual range.');
 };
 
-$tests['untimed completed todo displays linked actual time without changing its plan'] = static function (): void {
+$tests['untimed completed todo creates no Actual'] = static function (): void {
     $db = Database::connection();
     $userId = seedUser($db, 'todo-actual-time@example.test');
     $repository = new CalendarRepository();
@@ -802,11 +804,10 @@ $tests['untimed completed todo displays linked actual time without changing its 
     assertTrueValue($result['ok'], 'Untimed item must complete.');
     assertTrueValue($service->updateStatus($userId, (int) $itemId, 'completed'), 'Source completion is selected separately.');
     $completed = $service->getTodayData($userId)['completedItems'][0];
-    assertSameValue(t('todo.actual_time', ['time' => '14:00–15:00']), $completed['timeRange'], 'Linked Actual time must display.');
+    assertSameValue('', $completed['timeRange'], 'No Actual time is displayed.');
     assertSameValue(null, $completed['startIndex'], 'Displaying Actual time must not alter the planned start.');
     assertSameValue(null, $completed['endIndex'], 'Displaying Actual time must not alter the planned end.');
-    assertTrueValue($repository->updateActualEventTimeRange($userId, (int) $result['eventId'], $date, 90, 96), 'Actual time should update.');
-    assertSameValue(t('todo.actual_time', ['time' => '15:00–16:00']), $service->getTodayData($userId)['completedItems'][0]['timeRange'], 'Display must reflect later Actual changes.');
+    assertSameValue([], $repository->getActualEvents($userId, (int) $repository->findDay($userId, $date)['id']), 'No Actual is created.');
 };
 
 $tests['deleting a plan preserves its Actual record and clears the link'] = static function (): void {
@@ -815,7 +816,7 @@ $tests['deleting a plan preserves its Actual record and clears the link'] = stat
     $repository = new CalendarRepository();
     $date = date('Y-m-d');
     $itemId = $repository->createDailyPlanItem($userId, $date, 'Delete plan only', 'D', null, 90, 96, null);
-    $eventId = $repository->createActualEvent($userId, $date, 'Delete plan only', 'timed', 90, 96, (int) $itemId, null, 'keep me');
+    $eventId = $repository->createActualEvent($userId, $date, 'Delete plan only', 'timed', 90, 96, (int) $itemId, null, 'keep me', (int) $repository->getDailyPlanBlocks($userId, (int) $itemId)[0]['id']);
     assertTrueValue($eventId !== null, 'Linked Actual should be created.');
     assertTrueValue($repository->deleteDailyPlanItem($userId, (int) $itemId), 'Plan deletion should succeed.');
 
@@ -831,7 +832,7 @@ $tests['Retrospect saves KPT and preserves a published snapshot'] = static funct
     $repository = new CalendarRepository();
     $date = date('Y-m-d');
     $itemId = $repository->createDailyPlanItem($userId, $date, 'Snapshot plan', 'B', null, 102, 108, null);
-    $eventId = $repository->createActualEvent($userId, $date, 'Snapshot plan', 'timed', 102, 108, (int) $itemId, null, 'snapshot memo');
+    $eventId = $repository->createActualEvent($userId, $date, 'Snapshot plan', 'timed', 102, 108, (int) $itemId, null, 'snapshot memo', (int) $repository->getDailyPlanBlocks($userId, (int) $itemId)[0]['id']);
     assertTrueValue($eventId !== null, 'Snapshot fixture Actual should be created.');
 
     $service = new RetrospectService();
@@ -883,10 +884,8 @@ $tests['plan block copy saves one default energy setting and rolls back on failu
     $legacy = $repository->createActualEvent($userId, $date, 'Existing', 'timed', 30, 36, null, null, '');
     assertTrueValue($legacy !== null, 'Existing event fixture should be created without an energy setting.');
     $view = $service->getDayViewData($userId, $date);
-    $option = array_values(array_filter($view['planOptions'], static fn(array $entry): bool => $entry['itemId'] === (int) $item))[0];
-    assertSameValue('09:00 ~ 10:00, 14:00 ~ 15:00', $option['timeRange'], 'All placed ranges must be displayed.');
-    $untimedOption = array_values(array_filter($view['planOptions'], static fn(array $entry): bool => $entry['itemId'] === (int) $untimed))[0];
-    assertSameValue('시간 미정', $untimedOption['timeRange'], 'Unplaced plans must remain untimed.');
+    assertSameValue(['09:00 ~ 10:00', '14:00 ~ 15:00'], array_column($view['planOptions'], 'timeRange'), 'Each placed range is independently selectable.');
+    assertSameValue(['Multi-range', 'Multi-range'], array_column($view['planOptions'], 'title'), 'Unplaced Todo is omitted.');
     $input = ['date' => $date, 'blockId' => (int) $block, 'startIndex' => 60, 'endIndex' => 66];
     $eventId = $service->copyDailyPlanBlockToActual($userId, $input);
     assertTrueValue($eventId !== null, 'Copy should succeed.');
@@ -941,18 +940,15 @@ $tests['placed blocks remain independent of source and preserve Actual linkage']
     assertTrueValue(!$todoService->updateStatus($userId + 999999, (int) $itemId, 'pending'), 'Another user cannot change the source status.');
     assertTrueValue(!$todoService->updateStatus($userId, (int) $itemId, 'invalid'), 'Unknown status must be rejected.');
     assertTrueValue($repository->deleteDailyPlanItem($userId, (int) $itemId), 'Source deletion must succeed.');
-    assertSameValue(2, count($repository->getDailyPlanBlocksForDay($userId, (int) $day['id'])), 'Blocks must survive source deletion.');
+    assertSameValue([], $repository->getDailyPlanBlocksForDay($userId, (int) $day['id']), 'Deleting the source deletes all placed Plans.');
     $todo = (new TodoService())->getDateData($userId, $date);
-    assertSameValue(2, count($todo['planItems']), 'Plan tab retains blocks after source deletion.');
-    assertSameValue(['completed', 'completed'], array_column($todo['planItems'], 'status'), 'Deleted source retains its last status in the To-do plan tab.');
-    assertSameValue(['D', 'D'], array_column($todo['planItems'], 'importance'), 'Deleted source retains its last importance in the To-do plan tab.');
-    assertTrueValue($todo['activityItems'][0]['sourceUnavailable'], 'Deleted sources remain visible as read-only plan records.');
-    assertSameValue(2, count($todo['activityItems'][0]['planBlocks']), 'To-do retains blocks whose source was deleted.');
+    assertSameValue([], $todo['planItems'], 'Deleted Plans disappear from To-do.');
+    assertSameValue([], $todo['activityItems'], 'Deleted source disappears from To-do.');
     $event = findActual($repository->getActualEvents($userId, (int) $day['id']), (int) $actual);
-    assertSameValue((int) $first, (int) $event['daily_plan_block_id'], 'Actual link must survive source deletion.');
+    assertSameValue(null, $event['daily_plan_block_id'], 'Actual remains and loses the link.');
     $retrospect = (new RetrospectService())->getPageData($userId, $date, 'time');
-    assertSameValue(2, count(array_filter($retrospect['scheduleItems'], static fn(array $row): bool => $row['kind'] === 'plan')), 'Retrospect must retain independent blocks.');
-    assertSameValue(1, (int) $retrospect['summary']['linkedActualCount'], 'Retrospect must retain Actual linkage.');
+    assertSameValue(['actual'], array_column($retrospect['scheduleItems'], 'kind'), 'Live Retrospect retains only the Actual record.');
+    assertSameValue(0, (int) $retrospect['summary']['linkedActualCount'], 'Retrospect no longer counts the Actual as linked.');
 };
 
 $tests['untimed todo status is explicit and user scoped'] = static function (): void {
@@ -998,7 +994,7 @@ $tests['todo detail edit preserves plan times and actual links'] = static functi
     assertTrueValue(!$other['ok'], 'Another user cannot edit the item.');
 };
 
-$tests['todo delete preserves placed blocks and actuals'] = static function (): void {
+$tests['todo delete removes placed blocks and preserves actuals'] = static function (): void {
     $db = Database::connection();
     $userId = seedUser($db, 'todo-delete-preserves-block@example.test');
     $repo = new CalendarRepository();
@@ -1012,9 +1008,9 @@ $tests['todo delete preserves placed blocks and actuals'] = static function (): 
     assertTrueValue($service->deleteToday($userId, (int) $item)['ok'], 'Owner can delete today source.');
     $day = $repo->findDay($userId, $date);
     assertSameValue([], $repo->getDailyPlanItems($userId, (int) $day['id']), 'Source is hidden after deletion.');
-    assertSameValue(1, count($repo->getDailyPlanBlocksForDay($userId, (int) $day['id'])), 'Placed plan remains.');
+    assertSameValue(0, count($repo->getDailyPlanBlocksForDay($userId, (int) $day['id'])), 'Placed plan is deleted.');
     $actual = findActual($repo->getActualEvents($userId, (int) $day['id']), (int) $event);
-    assertSameValue((int) $block, (int) $actual['daily_plan_block_id'], 'Actual remains linked to the placed plan.');
+    assertSameValue(null, $actual['daily_plan_block_id'], 'Actual remains and loses the link.');
     assertTrueValue(!$service->deleteToday($userId, (int) $item)['ok'], 'Repeated deletion is rejected.');
     $past = $repo->createDailyPlanItem($userId, date('Y-m-d', strtotime('-1 day')), 'Past', 'D', null, null, null, null);
     assertTrueValue(!$service->deleteToday($userId, (int) $past)['ok'], 'Other dates remain read-only.');
@@ -1071,8 +1067,7 @@ $tests['calendar todo blocks follow source state and importance'] = static funct
     assertTrueValue($repo->deleteDailyPlanItem($userId, (int) $item), 'Source can be deleted.');
     $segments = $calendar->getDayViewData($userId, $date)['planSegments'];
     $segments = array_values(array_filter($segments, static fn(array $segment): bool => $segment['blockId'] === $first));
-    assertSameValue('A', $segments[0]['importance'], 'Deleted source keeps last importance.');
-    assertSameValue('completed', $segments[0]['manualStatus'], 'Deleted source keeps last status.');
+    assertSameValue([], $segments, 'Deleting the source also removes its planned segments.');
 };
 
 $tests['todo tree totals actual minutes per plan'] = static function (): void {
@@ -1115,7 +1110,7 @@ $tests['todo highlight follows individual placed plan duration'] = static functi
     assertTrueValue($first !== null && $second !== null, 'Two short plans are placed.');
     assertTrueValue(!$check(), 'Short plans are not summed.');
     assertTrueValue($repo->updateDailyPlanBlock($userId, (int) $second, 24, 30, $date), 'Plan can be resized to 60 minutes.');
-    assertTrueValue(!$check(), 'Exactly 60 minutes is not longer than one hour.');
+    assertTrueValue($check(), 'Exactly 60 minutes qualifies for highlighting.');
     assertTrueValue($repo->updateDailyPlanBlock($userId, (int) $second, 24, 31, $date), 'Plan can be resized to 70 minutes.');
     assertTrueValue($check(), 'A 70-minute plan highlights.');
     assertTrueValue($repo->deleteDailyPlanBlock($userId, (int) $second), 'Long plan can be deleted.');
@@ -1253,8 +1248,9 @@ $tests['explicit block completion is independent of actual linkage and migration
     $date = date('Y-m-d');
     $item = $repo->createDailyPlanItem($userId, $date, 'Status test', 'B', null, null, null, null);
     $block = $repo->createDailyPlanBlock($userId, (int) $item, 60, 66);
-    assertTrueValue(!$repo->updateDailyPlanBlockStatus($userId, (int) $block, 'completed'), 'Completion requires an Actual.');
-    assertTrueValue(!$repo->updateDailyPlanBlockStatus($otherUser, (int) $block, 'in_progress'), 'Other users cannot update status.');
+    assertTrueValue($repo->updateDailyPlanBlockStatus($userId, (int) $block, 'completed'), 'Completion does not require an Actual.');
+    assertTrueValue($repo->updateDailyPlanBlockStatus($userId, (int) $block, 'pending'), 'Reset the migration fixture.');
+    assertTrueValue(!$repo->updateDailyPlanBlockStatus($otherUser, (int) $block, 'completed'), 'Other users cannot update status.');
     $event = $repo->createActualFromDailyPlanBlock($userId, $date, (int) $block, 60, 66);
     assertTrueValue($event !== null, 'Actual should link.');
     $day = $repo->findDay($userId, $date);
@@ -1265,12 +1261,12 @@ $tests['explicit block completion is independent of actual linkage and migration
     $db->exec($sql);
     assertSameValue('completed', $repo->getDailyPlanBlocksForDay($userId, (int) $day['id'])[0]['manual_status'], 'Migration preserves prior linked completion.');
     assertSameValue(100, $retrospect->getPageData($userId, $date, 'time')['summary']['planAchievementRate'], 'Explicit completed block is achieved.');
-    assertTrueValue($repo->updateDailyPlanBlockStatus($userId, (int) $block, 'in_progress'), 'Linked block may be in progress.');
+    assertTrueValue($repo->updateDailyPlanBlockStatus($userId, (int) $block, 'cancelled'), 'Linked block may be cancelled.');
     $db->exec($sql);
-    assertSameValue('in_progress', $repo->getDailyPlanBlocksForDay($userId, (int) $day['id'])[0]['manual_status'], 'Repeated migration must preserve later choices.');
+    assertSameValue('cancelled', $repo->getDailyPlanBlocksForDay($userId, (int) $day['id'])[0]['manual_status'], 'Repeated migration must preserve later choices.');
     assertTrueValue($repo->updateDailyPlanBlockStatus($userId, (int) $block, 'completed'), 'Linked block can be completed.');
     assertTrueValue($repo->softDeleteEvent($userId, (int) $event), 'Actual can be deleted.');
-    assertSameValue('pending', $repo->getDailyPlanBlocksForDay($userId, (int) $day['id'])[0]['manual_status'], 'Removing last Actual resets completed to pending.');
+    assertSameValue('completed', $repo->getDailyPlanBlocksForDay($userId, (int) $day['id'])[0]['manual_status'], 'Removing last Actual preserves completion.');
 };
 
 $tests['plan block importance and actual detachment save independently'] = static function (): void {
@@ -1296,7 +1292,7 @@ $tests['plan block importance and actual detachment save independently'] = stati
     assertTrueValue($service->detachDailyPlanBlockActuals($userId, (int) $block), 'Owner can detach all Actuals.');
     $row = $repo->getDailyPlanBlocksForDay($userId, (int) $day['id'])[0];
     assertSameValue('A', $row['importance'], 'Detachment must not overwrite importance.');
-    assertSameValue('pending', $row['manual_status'], 'Detachment resets status.');
+    assertSameValue('completed', $row['manual_status'], 'Detachment preserves status.');
     assertSameValue(false, (bool) $row['is_linked'], 'Block must no longer be linked.');
     $events = $repo->getActualEvents($userId, (int) $day['id']);
     assertSameValue(2, count($events), 'Both Actual records must remain.');
@@ -1343,7 +1339,8 @@ $tests['completed goal review displays linked activity chronology'] = static fun
     $item = $repository->createDailyPlanItem($userId, $date, 'Goal plan', 'B', $goalId, null, null, null);
     $block = $repository->createDailyPlanBlock($userId, (int) $item, 36, 42);
     assertTrueValue($block !== null, 'Plan block must exist.');
-    assertTrueValue($repository->createActualEvent($userId, $date, 'Item actual', 'timed', 44, 45, (int) $item, null, '', null) !== null, 'Actual can link only to a To-do.');
+    $legacyActual = $repository->createActualEvent($userId, $date, 'Item actual', 'timed', 44, 45, null, null, '');
+    $db->prepare('UPDATE calendar_events SET daily_plan_item_id = ? WHERE id = ?')->execute([$item, $legacyActual]);
     assertTrueValue($repository->createActualEvent($userId, $date, 'Block actual', 'timed', 38, 40, (int) $item, null, '', (int) $block) !== null, 'Actual can link to a block.');
     assertTrueValue($repository->createActualEvent($userId, $date, 'Second block actual', 'timed', 40, 42, (int) $item, null, '', (int) $block) !== null, 'Multiple actuals can link to one block.');
     $routine = $db->prepare('INSERT INTO routines (user_id, goal_id, name, start_date, duration_days) VALUES (?, ?, ?, ?, ?)');
@@ -1433,7 +1430,7 @@ $tests['goal detail linked records and completed-only review'] = static function
     $goals = (new \App\Services\GoalService())->getGoalList($userId, null);
     $goal = array_values(array_filter($goals, static fn(array $entry): bool => $entry['id'] === $goalId))[0];
     assertSameValue([], $goal['linkedTodos'], 'Deleted To-do disappears from the To-do tab.');
-    assertSameValue(['Linked todo'], array_column($goal['linkedScheduledPlans'], 'title'), 'Placed plan snapshot remains visible.');
+    assertSameValue([], $goal['linkedScheduledPlans'], 'Deleted Plans disappear from live goal details.');
 };
 
 $tests['todo creation stores and returns to the selected date'] = static function (): void {

@@ -95,6 +95,7 @@ $router->get('/auth/google/callback', [$authController, 'handleGoogleCallback'],
 $router->get('/auth/google/callback.php', [$authController, 'handleGoogleCallback'], ['guest']);
 
 $router->get('/dashboard', [$authController, 'dashboard'], ['auth']);
+$router->post('/dashboard/status', [$authController, 'dashboardStatus'], ['auth']);
 $pinboardController = new \App\Controllers\PinboardController();
 $router->get('/pinboard', [$pinboardController, 'index'], ['auth']);
 $router->post('/pinboard/capture', [$pinboardController, 'capture'], ['auth']);
@@ -171,6 +172,7 @@ $router->post('/todo/status', [$todoController, 'updateStatus'], ['auth']);
 $router->get('/todo/followup', [$todoController, 'showFollowup'], ['auth']);
 $router->post('/todo/followup', [$todoController, 'saveFollowup'], ['auth']);
 $router->post('/todo/carryover', [$todoController, 'registerCarryover'], ['auth']);
+$router->post('/todo/agenda/move', [$todoController, 'moveAgenda'], ['auth']);
 $router->post('/todo/complete', [$todoController, 'complete'], ['auth']);
 $router->get('/goal', [$goalController, 'index'], ['auth']);
 $router->get('/goal/review', [$retrospectController, 'goalReview'], ['auth']);

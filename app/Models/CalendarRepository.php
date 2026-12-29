@@ -10,6 +10,102 @@ use Throwable;
 
 final class CalendarRepository
 {
+    public const SOMEDAY_DATE = '9999-12-31';
+
+    public function todoAgendaRows(int $userId, ?string $afterDate): array
+    {
+        $recent = $afterDate === null;
+        $firstStart = $this->supportsDailyPlanBlocks()
+            ? '(SELECT MIN(b.start_index) FROM daily_plan_blocks b WHERE b.daily_plan_item_id = i.id)'
+            : 'NULL';
+        $scope = $recent
+            ? 'd.calendar_date <> :someday'
+            : '(d.calendar_date = :someday OR d.calendar_date > :date)';
+        $order = $recent
+            ? 'i.id DESC'
+            : 'd.calendar_date, CASE WHEN COALESCE(' . $firstStart . ', i.start_index) IS NULL THEN 1 ELSE 0 END, COALESCE(' . $firstStart . ', i.start_index), i.id';
+        $stmt = $this->db->prepare(
+            'SELECT i.id, i.title, i.goal_id, i.importance, d.calendar_date, COALESCE(' . $firstStart . ', i.start_index) AS first_start,
+                    ' . str_replace('dpi.', 'i.', $this->routineItemExpression()) . ' AS is_routine,
+                    ' . ($this->supportsTodoStatus() ? 'i.todo_status' : "'pending'") . ' AS todo_status,
+                    location.place_name, location.address, location.latitude, location.longitude
+             FROM daily_plan_items i
+             JOIN daily_plans p ON p.id = i.daily_plan_id
+             JOIN calendar_days d ON d.id = p.calendar_day_id
+             LEFT JOIN saved_locations location ON location.user_id = p.user_id AND location.entity_type = \'todo\' AND location.entity_id = i.id
+             WHERE p.user_id = :user AND i.deleted_at IS NULL AND i.source_block_template_id IS NULL AND ' . $scope .
+             ' ORDER BY ' . $order . ($recent ? ' LIMIT 3' : '')
+        );
+        $params = ['user' => $userId, 'someday' => self::SOMEDAY_DATE];
+        if ($afterDate !== null) $params['date'] = $afterDate;
+        $stmt->execute($params);
+        return $stmt->fetchAll();
+    }
+
+    public function createAgendaTodo(int $userId, array $data, array $ranges, ?int $reminder): ?int
+    {
+        $transactions = new RoutineTodoRepository();
+        return $transactions->transaction(function () use ($transactions, $userId, $data, $ranges, $reminder): ?int {
+            $transactions->lockOwner($userId);
+            $itemId = $this->createDailyPlanItem($userId, $data['date'], $data['title'], $data['importance'],
+                $data['goalId'], null, null, null, locationChange: $data['locationChange']);
+            if ($itemId === null) return null;
+            $day = $this->findDay($userId, $data['date']);
+            foreach ($ranges as $position => [$start, $end]) {
+                if (!$this->supportsDailyPlanBlocks() || $this->hasOverlappingDailyPlanBlockForDay((int) $day['id'], $start, $end)) return null;
+                $blockId = $this->createInitialDailyPlanBlock($itemId, $start, $end, $position + 1);
+                if ($blockId === null) return null;
+                if ($reminder !== null && $this->updatePlanBlockReminder($userId, $blockId, true, $reminder) === null) return null;
+            }
+            return $itemId;
+        });
+    }
+
+    public function moveAgendaTodo(int $userId, int $itemId, string $expectedDate, string $targetDate): bool
+    {
+        $transactions = new RoutineTodoRepository();
+        return $transactions->transaction(function () use ($transactions, $userId, $itemId, $expectedDate, $targetDate): bool {
+            $transactions->lockOwner($userId);
+            $item = $this->getTodoFollowup($userId, $itemId);
+            if ($item === null || $item['calendar_date'] !== $expectedDate || $transactions->occurrence($userId, $itemId) !== null) return false;
+            if ($expectedDate === $targetDate) return false;
+            $source = $this->findOwnedDailyPlanItem($userId, $itemId);
+            if ($source === null) return false;
+            $blocks = $this->getDailyPlanBlocks($userId, $itemId);
+            $linked = $this->getDailyPlanItemForCompletion($userId, $itemId)['linked_event_id'] ?? null;
+            if ($blocks !== [] || $linked !== null || $source['start_index'] !== null) {
+                // Keep the old timetable's parent row without showing a second active To-do.
+                $archive = $this->db->prepare('INSERT INTO daily_plan_items
+                    (daily_plan_id, title, importance, goal_id, start_index, end_index, sort_order, todo_status, source_plan_template_id, deleted_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)');
+                $archive->execute([$source['daily_plan_id'], $item['title'], $item['importance'], $item['goal_id'],
+                    $source['start_index'], $source['end_index'], $source['sort_order'], $item['todo_status'], $source['source_plan_template_id']]);
+                $archiveId = (int) $this->db->lastInsertId();
+                if ($blocks !== []) {
+                    $this->db->prepare('UPDATE daily_plan_blocks SET daily_plan_item_id = ? WHERE daily_plan_item_id = ?')
+                        ->execute([$archiveId, $itemId]);
+                }
+                $this->db->prepare('UPDATE calendar_events SET daily_plan_item_id = ? WHERE user_id = ? AND daily_plan_item_id = ?')
+                    ->execute([$archiveId, $userId, $itemId]);
+            }
+            $day = $this->getOrCreateDay($userId, $targetDate);
+            $plan = $this->getDailyPlanForDay($userId, (int) $day['id']);
+            if ($plan === null) {
+                $this->db->prepare('INSERT INTO daily_plans (user_id, calendar_day_id, name) VALUES (?, ?, ?)')
+                    ->execute([$userId, (int) $day['id'], '[' . $targetDate . ']의 계획']);
+                $planId = (int) $this->db->lastInsertId();
+            } else {
+                $planId = (int) $plan['id'];
+            }
+            $stmt = $this->db->prepare('SELECT COALESCE(MAX(sort_order), 0) + 1 FROM daily_plan_items WHERE daily_plan_id = ?');
+            $stmt->execute([$planId]);
+            $sortOrder = (int) $stmt->fetchColumn();
+            $this->db->prepare('UPDATE daily_plan_items SET daily_plan_id = ?, sort_order = ?, start_index = NULL,
+                end_index = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+                ->execute([$planId, $sortOrder, $itemId]);
+            return true;
+        }) === true;
+    }
     private PDO $db;
     private ?bool $dailyPlanBlocksSupported = null;
     private ?bool $todoStatusSupported = null;
@@ -82,7 +178,7 @@ final class CalendarRepository
                     ce.start_index,
                     ce.end_index,
                     ce.plan_template_id,
-                    ce.daily_plan_item_id,
+                    ' . ($this->supportsDailyPlanBlocks() ? 'COALESCE(dpb.daily_plan_item_id, ce.daily_plan_item_id)' : 'ce.daily_plan_item_id') . ' AS daily_plan_item_id,
                     ' . $blockColumn . ',
                     ce.calendar_tag_id,
                     ce.memo,
@@ -101,8 +197,8 @@ final class CalendarRepository
                     we.rating AS wellness_rating
                 FROM calendar_events ce
                 LEFT JOIN plan_templates pt ON pt.id = ce.plan_template_id
-                LEFT JOIN daily_plan_items dpi ON dpi.id = ce.daily_plan_item_id
                 ' . ($this->supportsDailyPlanBlocks() ? 'LEFT JOIN daily_plan_blocks dpb ON dpb.id = ce.daily_plan_block_id' : '') . '
+                LEFT JOIN daily_plan_items dpi ON dpi.id = ' . ($this->supportsDailyPlanBlocks() ? 'COALESCE(dpb.daily_plan_item_id, ce.daily_plan_item_id)' : 'ce.daily_plan_item_id') . '
                 LEFT JOIN calendar_tags ct ON ct.id = ce.calendar_tag_id
                     AND ct.deleted_at IS NULL
                 LEFT JOIN execution_energy_event_settings ees ON ees.calendar_event_id = ce.id
@@ -209,8 +305,9 @@ final class CalendarRepository
     }
 
     /** @return array<int, array<string, mixed>> */
-    public function getDailyPlanItems(int $userId, int $calendarDayId, bool $includeBlockItems = false): array
+    public function getDailyPlanItems(int $userId, int $calendarDayId, bool $includeBlockItems = false, bool $includeAgenda = false): array
     {
+        $source = $includeAgenda && $this->supportsTodoCarryover() ? 'dpi.source_carryover_item_id' : 'NULL';
         $stmt = $this->db->prepare(
             'SELECT dpi.id AS daily_plan_item_id, dpi.id AS plan_block_id,
                     dp.source_plan_group_id AS plan_group_id,
@@ -220,12 +317,17 @@ final class CalendarRepository
                     ' . ($this->supportsTodoStatus() ? 'dpi.todo_status' : "'pending'") . ' AS todo_status,
                     dpi.start_index, dpi.end_index, dpi.estimated_duration_minutes, dpi.sort_order, dpi.created_at,
                     g.title AS goal_title,
+                    ' . ($includeAgenda ? 'location.place_name, (SELECT source_day.calendar_date FROM daily_plan_items original_item
+                        JOIN daily_plans original_plan ON original_plan.id = original_item.daily_plan_id
+                        JOIN calendar_days source_day ON source_day.id = original_plan.calendar_day_id
+                        WHERE original_item.id = ' . $source . ' AND original_plan.user_id = dp.user_id) AS carryover_date,' : '') . '
                     linked_event.id AS linked_event_id,
                     linked_event.start_index AS linked_event_start_index,
                     linked_event.end_index AS linked_event_end_index
              FROM daily_plan_items dpi
              INNER JOIN daily_plans dp ON dp.id = dpi.daily_plan_id
              LEFT JOIN goals g ON g.id = dpi.goal_id AND g.user_id = dp.user_id AND g.deleted_at IS NULL
+             ' . ($includeAgenda ? "LEFT JOIN saved_locations location ON location.user_id = dp.user_id AND location.entity_type = 'todo' AND location.entity_id = dpi.id" : '') . '
              LEFT JOIN calendar_events linked_event ON linked_event.id = (
                  SELECT ce.id FROM calendar_events ce
                  WHERE ce.daily_plan_item_id = dpi.id
@@ -264,7 +366,7 @@ final class CalendarRepository
     {
         if (!$this->supportsDailyPlanBlocks()) return $this->getTodoLinkedActualEvents($userId, $calendarDayId);
         $stmt = $this->db->prepare(
-            'SELECT ce.daily_plan_item_id, ce.daily_plan_block_id, ce.title, ce.start_index, ce.end_index, cd.calendar_date AS actual_date
+            'SELECT dpi.id AS daily_plan_item_id, ce.daily_plan_block_id, ce.title, ce.start_index, ce.end_index, cd.calendar_date AS actual_date
              FROM calendar_events ce
              LEFT JOIN daily_plan_blocks dpb ON dpb.id = ce.daily_plan_block_id
              INNER JOIN daily_plan_items dpi ON dpi.id = COALESCE(dpb.daily_plan_item_id, ce.daily_plan_item_id)
@@ -291,16 +393,52 @@ final class CalendarRepository
     public function updateTodoStatus(int $userId, int $itemId, string $status, ?string $note = null, bool $routineConfirmed = false): bool
     {
         $routines = new RoutineTodoRepository();
+        return $routines->transaction(function () use ($routines, $userId, $itemId, $status, $note, $routineConfirmed): bool {
+            $routines->lockOwner($userId);
+            $item = $this->getTodoFollowup($userId, $itemId);
+            if ($item === null || !$this->writeTodoAndRoutineStatus($userId, $itemId, $status, $note, $routineConfirmed)) return false;
+            $now = new \DateTimeImmutable();
+            $today = $now->format('Y-m-d');
+            $minuteOfDay = (int) $now->format('G') * 60 + (int) $now->format('i');
+            if ($this->supportsDailyPlanBlocks()) {
+                $blocks = $this->getDailyPlanBlocks($userId, $itemId);
+                foreach ($blocks as $block) {
+                    $id = (int) $block['id'];
+                    if ($status === 'postponed' && ($item['calendar_date'] > $today
+                        || ($item['calendar_date'] === $today && (int) $block['start_index'] * 10 > $minuteOfDay))) {
+                        $this->removePlanBlock($userId, $id);
+                    } elseif ($status === 'pending' && $item['todo_status'] === 'completed' && $block['manual_status'] === 'completed') {
+                        $this->setPlanBlockStatus($id, 'pending');
+                        $this->clearActualBlockLink($userId, $id);
+                    } elseif (in_array($status, ['completed', 'cancelled'], true) && !in_array($block['manual_status'], ['completed', 'cancelled'], true)) {
+                        $this->setPlanBlockStatus($id, $status);
+                    }
+                }
+                if ($blocks !== [] && !in_array($status, ['cancelled', 'postponed', 'external'], true)) {
+                    $this->syncTodoFromPlans($userId, $itemId, $routineConfirmed);
+                }
+            }
+            if ($status === 'postponed' && $this->supportsTodoCarryover()) {
+                $tomorrow = (new \DateTimeImmutable($item['calendar_date']))->modify('+1 day')->format('Y-m-d');
+                if ($this->registerTodoCarryover($userId, $itemId, $tomorrow) === null) return false;
+            }
+            return true;
+        }) === true;
+    }
+
+    private function writeTodoAndRoutineStatus(int $userId, int $itemId, string $status, ?string $note, bool $routineConfirmed, bool $derived = false): bool
+    {
+        $routines = new RoutineTodoRepository();
         $occurrence = $routines->occurrence($userId, $itemId);
         if ($occurrence === null) return $this->writeTodoStatus($userId, $itemId, $status, $note);
         $date = $occurrence['occurrence_date'];
         if ($date > date('Y-m-d') || ($date < date('Y-m-d') && !$routineConfirmed)
-            || $note !== null || !in_array($status, ['pending', 'completed', 'cancelled'], true)) return false;
+            || $note !== null || (!in_array($status, ['pending', 'completed', 'cancelled'], true) && !($derived && $status === 'in_progress'))) return false;
 
         return $routines->transaction(function () use ($routines, $itemId, $occurrence, $userId, $status, $date): bool {
             $routines->lockOwner($userId);
             if (!$this->writeTodoStatus($userId, $itemId, $status, null)) return false;
-            (new RoutineRepository())->setLogState($userId, (int) $occurrence['routine_id'], $date, $status);
+            (new RoutineRepository())->setLogState($userId, (int) $occurrence['routine_id'], $date, $status === 'in_progress' ? 'pending' : $status);
             return true;
         }) === true;
     }
@@ -498,11 +636,14 @@ final class CalendarRepository
     /** @return array<string, mixed>|null */
     public function getDailyPlanItemForCompletion(int $userId, int $itemId): ?array
     {
+        $blockMatch = $this->supportsDailyPlanBlocks()
+            ? ' OR ce.daily_plan_block_id IN (SELECT id FROM daily_plan_blocks WHERE daily_plan_item_id = dpi.id)'
+            : '';
         $stmt = $this->db->prepare(
             'SELECT dpi.id, dpi.title, dpi.start_index, dpi.end_index,
                     cd.calendar_date,
                     (SELECT ce.id FROM calendar_events ce
-                     WHERE ce.daily_plan_item_id = dpi.id
+                     WHERE (ce.daily_plan_item_id = dpi.id' . $blockMatch . ')
                        AND ce.user_id = dp.user_id
                        AND ce.deleted_at IS NULL
                      LIMIT 1) AS linked_event_id
@@ -525,7 +666,8 @@ final class CalendarRepository
             return [];
         }
         $stmt = $this->db->prepare(
-            'SELECT dpb.id, dpb.daily_plan_item_id, dpb.start_index, dpb.end_index, dpb.sort_order
+            'SELECT dpb.id, dpb.daily_plan_item_id, dpb.start_index, dpb.end_index, dpb.sort_order, dpb.manual_status,
+                    COALESCE(dpb.title_snapshot, dpi.title) AS title
              FROM daily_plan_blocks dpb
              INNER JOIN daily_plan_items dpi ON dpi.id = dpb.daily_plan_item_id
              INNER JOIN daily_plans dp ON dp.id = dpi.daily_plan_id
@@ -537,6 +679,49 @@ final class CalendarRepository
         $stmt->execute(['daily_plan_item_id' => $dailyPlanItemId, 'user_id' => $userId]);
 
         return $stmt->fetchAll();
+    }
+
+    public function completeDashboardTodo(int $userId, int $itemId, string $date, callable $onCopied): ?bool
+    {
+        if (!$this->supportsTodoStatus()) return null;
+        $routines = new RoutineTodoRepository();
+        return $routines->transaction(function () use ($routines, $userId, $itemId, $date, $onCopied): ?bool {
+            $routines->lockOwner($userId);
+            $day = $this->findDay($userId, $date);
+            if ($day === null) return null;
+            $dayId = (int) $day['id'];
+            if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+                $lock = $this->db->prepare('SELECT id FROM calendar_days WHERE id = ? FOR UPDATE');
+                $lock->execute([$dayId]);
+            }
+            $item = $this->getTodoFollowup($userId, $itemId);
+            if ($item === null || $item['calendar_date'] !== $date || $item['todo_status'] === 'cancelled') return null;
+            if ($item['todo_status'] === 'completed') return true;
+
+            $blocks = $this->getDailyPlanBlocks($userId, $itemId);
+            if ($blocks !== [] && !array_filter($blocks, static fn(array $block): bool => $block['manual_status'] !== 'cancelled')) return null;
+            $actuals = array_filter($this->getTodoTreeActualEvents($userId, $dayId), static fn(array $actual): bool => (int) $actual['daily_plan_item_id'] === $itemId);
+            $linkedBlocks = array_fill_keys(array_map('intval', array_column($actuals, 'daily_plan_block_id')), true);
+            $dayEvents = $this->getActualEvents($userId, $dayId);
+            foreach ($blocks as $block) {
+                if ($block['manual_status'] === 'cancelled' || isset($linkedBlocks[(int) $block['id']])) continue;
+                $start = (int) $block['start_index'];
+                $end = (int) $block['end_index'];
+                foreach ($dayEvents as $event) {
+                    if ($event['daily_plan_block_id'] === null && ($event['daily_plan_item_id'] === null || (int) $event['daily_plan_item_id'] === $itemId)
+                        && $event['title'] === $block['title'] && (int) $event['start_index'] === $start && (int) $event['end_index'] === $end) {
+                        $link = $this->db->prepare('UPDATE calendar_events SET daily_plan_block_id = ?, daily_plan_item_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND deleted_at IS NULL AND daily_plan_block_id IS NULL');
+                        $link->execute([(int) $block['id'], (int) $event['id'], $userId]);
+                        if ($link->rowCount() !== 1) return false;
+                        continue 2;
+                    }
+                }
+                $eventId = $this->createActualEvent($userId, $date, (string) $block['title'], 'timed', $start, $end, $itemId, null, '', (int) $block['id']);
+                if ($eventId === null) return false;
+                $onCopied($eventId);
+            }
+            return $this->updateTodoStatus($userId, $itemId, 'completed');
+        });
     }
 
     public function createDailyPlanBlock(
@@ -551,6 +736,7 @@ final class CalendarRepository
 
         try {
             $this->db->beginTransaction();
+            (new RoutineTodoRepository())->lockOwner($userId);
             if ($this->findOwnedDailyPlanItem($userId, $dailyPlanItemId) === null
                 || $this->hasOverlappingDailyPlanBlock($dailyPlanItemId, $startIndex, $endIndex)) {
                 $this->db->rollBack();
@@ -574,6 +760,9 @@ final class CalendarRepository
             ]);
             $blockId = (int) $this->db->lastInsertId();
             $this->snapshotDailyPlanBlock($blockId, $dailyPlanItemId);
+            if (($this->getTodoFollowup($userId, $dailyPlanItemId)['todo_status'] ?? '') === 'completed') {
+                $this->syncTodoFromPlans($userId, $dailyPlanItemId);
+            }
             $this->db->commit();
 
             return $blockId;
@@ -685,19 +874,14 @@ final class CalendarRepository
         }
         try {
             $this->db->beginTransaction();
-            if ($this->findOwnedDailyPlanBlock($userId, $blockId) === null) {
+            (new RoutineTodoRepository())->lockOwner($userId);
+            $block = $this->findOwnedDailyPlanBlock($userId, $blockId);
+            if ($block === null) {
                 $this->db->rollBack();
                 return false;
             }
-            // Preserve Actual records as unplanned when their Plan block is deleted.
-            $clear = $this->db->prepare(
-                'UPDATE calendar_events SET daily_plan_block_id = NULL, daily_plan_item_id = NULL,
-                     plan_template_id = NULL, updated_at = CURRENT_TIMESTAMP
-                 WHERE user_id = :user_id AND daily_plan_block_id = :daily_plan_block_id AND deleted_at IS NULL'
-            );
-            $clear->execute(['user_id' => $userId, 'daily_plan_block_id' => $blockId]);
-            $delete = $this->db->prepare('DELETE FROM daily_plan_blocks WHERE id = :id');
-            $delete->execute(['id' => $blockId]);
+            $this->removePlanBlock($userId, $blockId);
+            $this->syncTodoFromPlans($userId, (int) $block['daily_plan_item_id'], clearProgress: $block['manual_status'] === 'completed');
             $this->db->commit();
             return true;
         } catch (Throwable $exception) {
@@ -710,28 +894,27 @@ final class CalendarRepository
     public function updateDailyPlanBlockDetails(int $userId, int $blockId, string $importance, bool $detachActuals, ?string $manualStatus = null): bool
     {
         if (!$this->supportsDailyPlanBlocks()) return false;
-        if ($manualStatus !== null && !in_array($manualStatus, ['pending', 'in_progress', 'completed', 'postponed', 'cancelled', 'external'], true)) return false;
+        if ($manualStatus !== null && !in_array($manualStatus, ['pending', 'completed', 'cancelled'], true)) return false;
         try {
             $this->db->beginTransaction();
+            (new RoutineTodoRepository())->lockOwner($userId);
             $block = $this->findOwnedDailyPlanBlock($userId, $blockId);
             if ($block === null) { $this->db->rollBack(); return false; }
-            if ($manualStatus === 'completed') {
-                $linked = $this->db->prepare('SELECT 1 FROM calendar_events WHERE user_id = :user_id AND daily_plan_block_id = :block_id AND deleted_at IS NULL LIMIT 1');
-                $linked->execute(['user_id' => $userId, 'block_id' => $blockId]);
-                if ($detachActuals || $linked->fetchColumn() === false) { $this->db->rollBack(); return false; }
-            }
             $statusSql = $manualStatus === null ? '' : ', manual_status = :manual_status';
             $stmt = $this->db->prepare('UPDATE daily_plan_blocks SET importance_snapshot = :importance' . $statusSql . ', updated_at = CURRENT_TIMESTAMP WHERE id = :id');
             $params = ['importance' => $importance, 'id' => $blockId];
             if ($manualStatus !== null) $params['manual_status'] = $manualStatus;
             $stmt->execute($params);
+            if ($manualStatus !== null) {
+                if ($manualStatus === 'pending' && $block['manual_status'] === 'completed') $this->clearActualBlockLink($userId, $blockId);
+                $this->syncTodoFromPlans($userId, (int) $block['daily_plan_item_id'], clearProgress: $block['manual_status'] === 'completed');
+            }
             if ($detachActuals) {
                 $clear = $this->db->prepare(
                     'UPDATE calendar_events SET daily_plan_block_id = NULL, daily_plan_item_id = NULL, plan_template_id = NULL, updated_at = CURRENT_TIMESTAMP
                      WHERE user_id = :user_id AND daily_plan_block_id = :block_id AND deleted_at IS NULL'
                 );
                 $clear->execute(['user_id' => $userId, 'block_id' => $blockId]);
-                if ($clear->rowCount() > 0) $this->resetManualStatusIfUnlinked($userId, $blockId);
             }
             $this->db->commit();
             return true;
@@ -744,25 +927,56 @@ final class CalendarRepository
 
     public function updateDailyPlanBlockStatus(int $userId, int $blockId, string $status): bool
     {
-        if (!$this->supportsDailyPlanBlocks() || !in_array($status, ['pending', 'in_progress', 'completed', 'postponed', 'cancelled', 'external'], true)) return false;
-        try {
-            $this->db->beginTransaction();
+        if (!$this->supportsDailyPlanBlocks() || !in_array($status, ['pending', 'completed', 'cancelled'], true)) return false;
+        $routines = new RoutineTodoRepository();
+        return $routines->transaction(function () use ($routines, $userId, $blockId, $status): bool {
+            $routines->lockOwner($userId);
             $block = $this->findOwnedDailyPlanBlock($userId, $blockId);
-            if ($block === null) { $this->db->rollBack(); return false; }
-            if ($status === 'completed') {
-                $linked = $this->db->prepare('SELECT 1 FROM calendar_events WHERE user_id = :user_id AND daily_plan_block_id = :block_id AND deleted_at IS NULL LIMIT 1');
-                $linked->execute(['user_id' => $userId, 'block_id' => $blockId]);
-                if ($linked->fetchColumn() === false) { $this->db->rollBack(); return false; }
-            }
-            $stmt = $this->db->prepare('UPDATE daily_plan_blocks SET manual_status = :status, updated_at = CURRENT_TIMESTAMP WHERE id = :id');
-            $stmt->execute(['status' => $status, 'id' => $blockId]);
-            $this->db->commit();
+            if ($block === null || $block['source_deleted_at'] !== null) return false;
+            $itemId = (int) $block['daily_plan_item_id'];
+            $occurrence = $routines->occurrence($userId, $itemId);
+            if ($occurrence !== null && $occurrence['occurrence_date'] !== date('Y-m-d')) return false;
+            $this->setPlanBlockStatus($blockId, $status);
+            if ($status === 'pending' && $block['manual_status'] === 'completed') $this->clearActualBlockLink($userId, $blockId);
+            $this->syncTodoFromPlans($userId, $itemId, clearProgress: $block['manual_status'] === 'completed');
             return true;
-        } catch (Throwable $exception) {
-            if ($this->db->inTransaction()) $this->db->rollBack();
-            error_log('[calendar] update plan block status failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
-            return false;
-        }
+        }) === true;
+    }
+
+    private function syncTodoFromPlans(int $userId, int $itemId, bool $routineConfirmed = false, bool $clearProgress = false): void
+    {
+        $item = $this->getTodoFollowup($userId, $itemId);
+        if ($item === null) return;
+        $active = array_filter($this->getDailyPlanBlocks($userId, $itemId), static fn(array $block): bool => $block['manual_status'] !== 'cancelled');
+        $done = count(array_filter($active, static fn(array $block): bool => $block['manual_status'] === 'completed'));
+        $status = match (true) {
+            $active !== [] && $done === count($active) => 'completed',
+            $done > 0 => 'in_progress',
+            $item['todo_status'] === 'completed' => 'pending',
+            $clearProgress && $item['todo_status'] === 'in_progress' => 'pending',
+            default => $item['todo_status'],
+        };
+        if ($status !== $item['todo_status']) $this->writeTodoAndRoutineStatus($userId, $itemId, $status, null, $routineConfirmed, true);
+    }
+
+    private function setPlanBlockStatus(int $blockId, string $status): void
+    {
+        $this->db->prepare('UPDATE daily_plan_blocks SET manual_status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')->execute([$status, $blockId]);
+    }
+
+    private function clearActualBlockLink(int $userId, int $blockId): void
+    {
+        $this->db->prepare('UPDATE calendar_events SET daily_plan_block_id = NULL, daily_plan_item_id = NULL, plan_template_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND daily_plan_block_id = ? AND deleted_at IS NULL')
+            ->execute([$userId, $blockId]);
+    }
+
+    private function removePlanBlock(int $userId, int $blockId): void
+    {
+        $this->clearActualBlockLink($userId, $blockId);
+        $this->db->prepare('UPDATE daily_plan_items SET start_index = NULL, end_index = NULL
+            WHERE id IN (SELECT daily_plan_item_id FROM daily_plan_blocks WHERE id = ?)')
+            ->execute([$blockId]);
+        $this->db->prepare('DELETE FROM daily_plan_blocks WHERE id = ?')->execute([$blockId]);
     }
 
     public function detachDailyPlanBlockActuals(int $userId, int $blockId): bool
@@ -778,7 +992,6 @@ final class CalendarRepository
             );
             $stmt->execute(['user_id' => $userId, 'block_id' => $blockId]);
             if ($stmt->rowCount() === 0) { $this->db->rollBack(); return false; }
-            $this->resetManualStatusIfUnlinked($userId, $blockId);
             $this->db->commit();
             return true;
         } catch (Throwable $exception) {
@@ -1126,12 +1339,6 @@ final class CalendarRepository
                 $estimatedDurationMinutes = null;
             }
             if ($linkedEventId !== null && $linkAction === 'detach') {
-                $oldBlockId = null;
-                if ($this->supportsDailyPlanBlocks()) {
-                    $previousLink = $this->db->prepare('SELECT daily_plan_block_id FROM calendar_events WHERE id = :id AND user_id = :user_id AND deleted_at IS NULL');
-                    $previousLink->execute(['id' => $linkedEventId, 'user_id' => $userId]);
-                    $oldBlockId = (int) $previousLink->fetchColumn();
-                }
                 $stmt = $this->db->prepare(
                     'UPDATE calendar_events
                      SET daily_plan_item_id = NULL' . ($this->supportsDailyPlanBlocks() ? ', daily_plan_block_id = NULL' : '') . ',
@@ -1139,7 +1346,6 @@ final class CalendarRepository
                      WHERE id = :id AND user_id = :user_id'
                 );
                 $stmt->execute(['id' => $linkedEventId, 'user_id' => $userId]);
-                if ($oldBlockId > 0) $this->resetManualStatusIfUnlinked($userId, $oldBlockId);
             } elseif ($linkedEventId !== null && $linkAction === 'sync') {
                 if ($startIndex === null || $endIndex === null) {
                     $stmt = $this->db->prepare(
@@ -1212,11 +1418,14 @@ final class CalendarRepository
         string $title,
         string $importance,
         ?int $goalId,
-        array $locationChange = []
+        array $locationChange = [],
+        ?string $scheduleSomedayFor = null
     ): bool {
         try {
             $this->db->beginTransaction();
-            if ($this->findOwnedDailyPlanItem($userId, $itemId) === null
+            (new RoutineTodoRepository())->lockOwner($userId);
+            $item = $this->findOwnedDailyPlanItem($userId, $itemId);
+            if ($item === null
                 || ($goalId !== null && !$this->userOwnsGoal($userId, $goalId))) {
                 $this->db->rollBack();
                 return false;
@@ -1235,6 +1444,27 @@ final class CalendarRepository
                 'id' => $itemId,
             ]);
             (new LocationRepository())->applyChange($userId, 'todo', $itemId, $locationChange);
+            if ($scheduleSomedayFor !== null) {
+                $source = $this->findDay($userId, self::SOMEDAY_DATE);
+                if ($source === null || (int) $source['id'] !== (int) $item['calendar_day_id']) {
+                    $this->db->rollBack();
+                    return false;
+                }
+                $day = $this->getOrCreateDay($userId, $scheduleSomedayFor);
+                $plan = $this->getDailyPlanForDay($userId, (int) $day['id']);
+                if ($plan === null) {
+                    $stmt = $this->db->prepare('INSERT INTO daily_plans (user_id, calendar_day_id, name) VALUES (?, ?, ?)');
+                    $stmt->execute([$userId, (int) $day['id'], '[' . $scheduleSomedayFor . ']의 계획']);
+                    $planId = (int) $this->db->lastInsertId();
+                } else {
+                    $planId = (int) $plan['id'];
+                }
+                $stmt = $this->db->prepare('SELECT COALESCE(MAX(sort_order), 0) + 1 FROM daily_plan_items WHERE daily_plan_id = ?');
+                $stmt->execute([$planId]);
+                $sortOrder = (int) $stmt->fetchColumn();
+                $stmt = $this->db->prepare('UPDATE daily_plan_items SET daily_plan_id = ?, sort_order = ? WHERE id = ?');
+                $stmt->execute([$planId, $sortOrder, $itemId]);
+            }
             $this->db->commit();
             return true;
         } catch (Throwable $exception) {
@@ -1251,6 +1481,7 @@ final class CalendarRepository
         if ((new RoutineTodoRepository())->occurrence($userId, $itemId) !== null) return false;
         try {
             $this->db->beginTransaction();
+            (new RoutineTodoRepository())->lockOwner($userId);
             if ($this->findOwnedDailyPlanItem($userId, $itemId) === null) {
                 $this->db->rollBack();
                 return false;
@@ -1259,9 +1490,10 @@ final class CalendarRepository
                 'UPDATE calendar_events
                  SET daily_plan_item_id = NULL' . ($this->supportsDailyPlanBlocks() ? ', daily_plan_block_id = NULL' : '') . ',
                      plan_template_id = NULL, updated_at = CURRENT_TIMESTAMP
-                 WHERE user_id = :user_id AND daily_plan_item_id = :item_id AND deleted_at IS NULL' . ($this->supportsDailyPlanBlocks() ? ' AND daily_plan_block_id IS NULL' : '')
+                 WHERE user_id = :user_id AND daily_plan_item_id = :item_id AND deleted_at IS NULL'
             );
             $stmt->execute(['user_id' => $userId, 'item_id' => $itemId]);
+            foreach ($this->getDailyPlanBlocks($userId, $itemId) as $block) $this->removePlanBlock($userId, (int) $block['id']);
             $stmt = $this->db->prepare(
                 'UPDATE daily_plan_items
                  SET deleted_at = CURRENT_TIMESTAMP, ' . ($this->supportsTodoCarryover() ? 'source_carryover_item_id = NULL, ' : '') . 'updated_at = CURRENT_TIMESTAMP
@@ -1295,7 +1527,10 @@ final class CalendarRepository
     ): ?int {
         $ownsTransaction = !$this->db->inTransaction();
         try {
-            if ($ownsTransaction) $this->db->beginTransaction();
+            if ($ownsTransaction) {
+                $this->db->beginTransaction();
+                (new RoutineTodoRepository())->lockOwner($userId);
+            }
             $day = $this->getOrCreateDay($userId, $date);
 
             if ($scheduleType === 'unscheduled') {
@@ -1305,10 +1540,9 @@ final class CalendarRepository
                 $dailyPlanBlockId = null;
             }
 
-            // The legacy item-only link remains one-to-one. A block link is the
-            // explicitly opt-in relationship that may have multiple Actuals.
+            // The item-only path is retained only for databases without block support.
             if ($dailyPlanItemId !== null && $dailyPlanBlockId === null
-                && !$this->canUseDailyPlanItem($userId, (int) $day['id'], $dailyPlanItemId)) {
+                && ($this->supportsDailyPlanBlocks() || !$this->canUseDailyPlanItem($userId, (int) $day['id'], $dailyPlanItemId))) {
                 if ($ownsTransaction) $this->db->rollBack();
                 return null;
             }
@@ -1318,7 +1552,7 @@ final class CalendarRepository
             }
             $planData = $dailyPlanItemId === null ? null : $this->dailyPlanItemLinkData($dailyPlanItemId);
             $planTemplateId = $planData['source_plan_template_id'] ?? null;
-            if ($planData !== null) {
+            if ($planData !== null && $dailyPlanBlockId === null) {
                 $title = (string) $planData['title'];
             }
 
@@ -1351,7 +1585,7 @@ final class CalendarRepository
                 'start_index' => $startIndex,
                 'end_index' => $endIndex,
                 'plan_template_id' => $planTemplateId,
-                'daily_plan_item_id' => $dailyPlanItemId,
+                'daily_plan_item_id' => $dailyPlanBlockId === null ? $dailyPlanItemId : null,
                 'calendar_tag_id' => $calendarTagId,
                 'memo' => $memo,
             ];
@@ -1392,11 +1626,14 @@ final class CalendarRepository
     ): bool {
         try {
             $this->db->beginTransaction();
+            (new RoutineTodoRepository())->lockOwner($userId);
             $day = $this->getOrCreateDay($userId, $date);
 
             $hasBlocks = $this->supportsDailyPlanBlocks();
             $stmt = $this->db->prepare(
-                'SELECT daily_plan_item_id' . ($hasBlocks ? ', daily_plan_block_id' : ', NULL AS daily_plan_block_id') . ' FROM calendar_events
+                'SELECT daily_plan_item_id' . ($hasBlocks ? ', daily_plan_block_id,
+                    (SELECT dpb.daily_plan_item_id FROM daily_plan_blocks dpb WHERE dpb.id = calendar_events.daily_plan_block_id) AS block_owner_id'
+                    : ', NULL AS daily_plan_block_id, NULL AS block_owner_id') . ' FROM calendar_events
                  WHERE id = :id AND user_id = :user_id AND calendar_day_id = :calendar_day_id
                    AND deleted_at IS NULL LIMIT 1'
             );
@@ -1411,9 +1648,7 @@ final class CalendarRepository
                 $this->db->rollBack();
                 return false;
             }
-            $currentPlanItemId = $currentEvent['daily_plan_item_id'] === null
-                ? null
-                : (int) $currentEvent['daily_plan_item_id'];
+            $currentPlanItemId = (int) ($currentEvent['block_owner_id'] ?? $currentEvent['daily_plan_item_id'] ?? 0);
             if ($dailyPlanBlockId === null
                 && $dailyPlanItemId !== null
                 && $dailyPlanItemId === $currentPlanItemId
@@ -1422,7 +1657,7 @@ final class CalendarRepository
             }
 
             if ($dailyPlanItemId !== null && $dailyPlanBlockId === null
-                && !$this->canUseDailyPlanItem($userId, (int) $day['id'], $dailyPlanItemId, $eventId)) {
+                && ($hasBlocks || !$this->canUseDailyPlanItem($userId, (int) $day['id'], $dailyPlanItemId, $eventId))) {
                 $this->db->rollBack();
                 return false;
             }
@@ -1432,7 +1667,7 @@ final class CalendarRepository
             }
             $planData = $dailyPlanItemId === null ? null : $this->dailyPlanItemLinkData($dailyPlanItemId);
             $planTemplateId = $planData['source_plan_template_id'] ?? null;
-            if ($dailyPlanItemId !== null && $dailyPlanItemId !== $currentPlanItemId && $planData !== null) {
+            if ($dailyPlanBlockId === null && $dailyPlanItemId !== null && $dailyPlanItemId !== $currentPlanItemId && $planData !== null) {
                 $title = (string) $planData['title'];
             }
 
@@ -1463,7 +1698,7 @@ final class CalendarRepository
                 'start_index' => $scheduleType === 'timed' ? $startIndex : null,
                 'end_index' => $scheduleType === 'timed' ? $endIndex : null,
                 'plan_template_id' => $planTemplateId,
-                'daily_plan_item_id' => $dailyPlanItemId,
+                'daily_plan_item_id' => $dailyPlanBlockId === null ? $dailyPlanItemId : null,
                 'calendar_tag_id' => $calendarTagId,
                 'memo' => $memo,
                 'id' => $eventId,
@@ -1474,11 +1709,6 @@ final class CalendarRepository
                 $params['daily_plan_block_id'] = $dailyPlanBlockId;
             }
             $stmt->execute($params);
-
-            $oldBlockId = (int) ($currentEvent['daily_plan_block_id'] ?? 0);
-            if ($oldBlockId > 0 && $oldBlockId !== (int) ($dailyPlanBlockId ?? 0)) {
-                $this->resetManualStatusIfUnlinked($userId, $oldBlockId);
-            }
 
             (new LocationRepository())->applyChange($userId, 'actual', $eventId, $locationChange);
             $this->db->commit();
@@ -1532,6 +1762,7 @@ final class CalendarRepository
 
         try {
             $this->db->beginTransaction();
+            (new RoutineTodoRepository())->lockOwner($userId);
             $day = $this->getOrCreateDay($userId, $date);
             $dayId = (int) $day['id'];
             if ($this->db->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql') {
@@ -1562,7 +1793,7 @@ final class CalendarRepository
                 'start_index' => $startIndex,
                 'end_index' => $endIndex,
                 'plan_template_id' => $block['source_plan_template_id'],
-                'daily_plan_item_id' => $block['daily_plan_item_id'],
+                'daily_plan_item_id' => null,
                 'daily_plan_block_id' => $dailyPlanBlockId,
             ]);
 
@@ -1600,6 +1831,7 @@ final class CalendarRepository
 
         try {
             $this->db->beginTransaction();
+            (new RoutineTodoRepository())->lockOwner($userId);
             $day = $this->getOrCreateDay($userId, $date);
             $dayId = (int) $day['id'];
             $event = $this->db->prepare(
@@ -1652,10 +1884,12 @@ final class CalendarRepository
         ?int $dailyPlanItemId,
         ?int $calendarTagId,
         string $memo,
-        array $locationChange = []
+        array $locationChange = [],
+        ?int $dailyPlanBlockId = null
     ): ?int {
         try {
             $this->db->beginTransaction();
+            (new RoutineTodoRepository())->lockOwner($userId);
             $day = $this->getOrCreateDay($userId, $date);
             $dayId = (int) $day['id'];
 
@@ -1664,13 +1898,14 @@ final class CalendarRepository
                 return null;
             }
 
-            if ($dailyPlanItemId !== null && !$this->canUseDailyPlanItem($userId, $dayId, $dailyPlanItemId, $eventId)) {
+            if (($dailyPlanItemId !== null && $dailyPlanBlockId === null)
+                || !$this->canUseDailyPlanBlock($userId, $dayId, $dailyPlanItemId, $dailyPlanBlockId)) {
                 $this->db->rollBack();
                 return null;
             }
             $planData = $dailyPlanItemId === null ? null : $this->dailyPlanItemLinkData($dailyPlanItemId);
             $planTemplateId = $planData['source_plan_template_id'] ?? null;
-            if ($planData !== null) {
+            if ($planData !== null && $dailyPlanBlockId === null) {
                 $title = (string) $planData['title'];
             }
 
@@ -1679,13 +1914,14 @@ final class CalendarRepository
                 return null;
             }
 
+            $hasBlocks = $this->supportsDailyPlanBlocks();
             $sql = 'UPDATE calendar_events
                     SET title = :title,
                         schedule_type = \'timed\',
                         start_index = :start_index,
                         end_index = :end_index,
                         plan_template_id = :plan_template_id,
-                        daily_plan_item_id = :daily_plan_item_id,
+                        daily_plan_item_id = :daily_plan_item_id' . ($hasBlocks ? ', daily_plan_block_id = :daily_plan_block_id' : '') . ',
                         calendar_tag_id = :calendar_tag_id,
                         memo = :memo,
                         updated_at = CURRENT_TIMESTAMP
@@ -1696,18 +1932,20 @@ final class CalendarRepository
                         AND deleted_at IS NULL';
 
             $stmt = $this->db->prepare($sql);
-            $stmt->execute([
+            $params = [
                 'title' => $title,
                 'start_index' => $startIndex,
                 'end_index' => $endIndex,
                 'plan_template_id' => $planTemplateId,
-                'daily_plan_item_id' => $dailyPlanItemId,
+                'daily_plan_item_id' => $dailyPlanBlockId === null ? $dailyPlanItemId : null,
                 'calendar_tag_id' => $calendarTagId,
                 'memo' => $memo,
                 'id' => $eventId,
                 'user_id' => $userId,
                 'calendar_day_id' => $dayId,
-            ]);
+            ];
+            if ($hasBlocks) $params['daily_plan_block_id'] = $dailyPlanBlockId;
+            $stmt->execute($params);
 
             if ($stmt->rowCount() !== 1) {
                 $this->db->rollBack();
@@ -1733,6 +1971,7 @@ final class CalendarRepository
         if (!$this->supportsDailyPlanBlocks()) return null;
         try {
             $this->db->beginTransaction();
+            (new RoutineTodoRepository())->lockOwner($userId);
             $stmt = $this->db->prepare('SELECT calendar_day_id FROM calendar_events WHERE id = :id AND user_id = :user_id AND deleted_at IS NULL');
             $stmt->execute(['id' => $eventId, 'user_id' => $userId]);
             $dayId = $stmt->fetchColumn();
@@ -1821,7 +2060,6 @@ final class CalendarRepository
             $stmt->execute(['id' => $eventId, 'user_id' => $userId]);
             $stmt = $this->db->prepare('DELETE FROM saved_locations WHERE entity_type = :type AND entity_id = :id AND user_id = :user_id');
             $stmt->execute(['type' => 'actual', 'id' => $eventId, 'user_id' => $userId]);
-            if ($reused) $this->resetManualStatusIfUnlinked($userId, $blockId);
             $this->db->commit();
             return ['date' => (string) $date, 'itemId' => $itemId, 'blockId' => $blockId, 'reused' => $reused];
         } catch (Throwable $exception) {
@@ -1850,7 +2088,6 @@ final class CalendarRepository
             $stmt = $this->db->prepare($sql);
             $stmt->execute(['id' => $eventId, 'user_id' => $userId]);
             if ($stmt->rowCount() === 0) { $this->db->rollBack(); return false; }
-            if ((int) ($row['daily_plan_block_id'] ?? 0) > 0) $this->resetManualStatusIfUnlinked($userId, (int) $row['daily_plan_block_id']);
             $this->db->commit();
             return true;
         } catch (Throwable $exception) {
@@ -1858,19 +2095,6 @@ final class CalendarRepository
             error_log('[calendar] delete event failed: ' . \App\Core\SecurityLog::exceptionDetails($exception));
             return false;
         }
-    }
-
-    private function resetManualStatusIfUnlinked(int $userId, int $blockId): void
-    {
-        $stmt = $this->db->prepare(
-            "UPDATE daily_plan_blocks SET manual_status = 'pending', updated_at = CURRENT_TIMESTAMP
-             WHERE id = :block_id
-               AND EXISTS (SELECT 1 FROM daily_plan_items dpi INNER JOIN daily_plans dp ON dp.id = dpi.daily_plan_id
-                           WHERE dpi.id = daily_plan_blocks.daily_plan_item_id AND dp.user_id = :owner_id)
-               AND NOT EXISTS (SELECT 1 FROM calendar_events ce WHERE ce.daily_plan_block_id = :linked_block_id
-                               AND ce.user_id = :event_user_id AND ce.deleted_at IS NULL)"
-        );
-        $stmt->execute(['block_id' => $blockId, 'owner_id' => $userId, 'linked_block_id' => $blockId, 'event_user_id' => $userId]);
     }
 
     private function clearEventPlanLinks(int $userId, int $calendarDayId): void
@@ -2007,7 +2231,7 @@ final class CalendarRepository
         return $stmt->fetchColumn() !== false;
     }
 
-    private function createInitialDailyPlanBlock(int $dailyPlanItemId, int $startIndex, int $endIndex): ?int
+    private function createInitialDailyPlanBlock(int $dailyPlanItemId, int $startIndex, int $endIndex, int $sortOrder = 1): ?int
     {
         if (!$this->supportsDailyPlanBlocks()) {
             return null;
@@ -2015,12 +2239,13 @@ final class CalendarRepository
         $stmt = $this->db->prepare(
             'INSERT INTO daily_plan_blocks (
                 daily_plan_item_id, start_index, end_index, sort_order, created_at, updated_at
-             ) VALUES (:daily_plan_item_id, :start_index, :end_index, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)'
+             ) VALUES (:daily_plan_item_id, :start_index, :end_index, :sort_order, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)'
         );
         $stmt->execute([
             'daily_plan_item_id' => $dailyPlanItemId,
             'start_index' => $startIndex,
             'end_index' => $endIndex,
+            'sort_order' => $sortOrder,
         ]);
         $blockId = (int) $this->db->lastInsertId();
         $this->snapshotDailyPlanBlock($blockId, $dailyPlanItemId);
@@ -2119,7 +2344,8 @@ final class CalendarRepository
     private function findOwnedDailyPlanBlock(int $userId, int $blockId): ?array
     {
         $stmt = $this->db->prepare(
-            'SELECT dpb.id, dpb.daily_plan_item_id, dp.calendar_day_id, dpi.source_block_template_id
+            'SELECT dpb.id, dpb.daily_plan_item_id, dpb.manual_status, dp.calendar_day_id, dpi.source_block_template_id,
+                    dpi.deleted_at AS source_deleted_at
              FROM daily_plan_blocks dpb
              INNER JOIN daily_plan_items dpi ON dpi.id = dpb.daily_plan_item_id
              INNER JOIN daily_plans dp ON dp.id = dpi.daily_plan_id
@@ -2137,6 +2363,13 @@ final class CalendarRepository
         if (!$this->supportsDailyPlanBlocks() || !$this->supportsTodoStatus()) return false;
         $block = $this->findOwnedDailyPlanBlock($userId, $blockId);
         return $block !== null && $block['source_block_template_id'] === null;
+    }
+
+    public function planBlockItemId(int $userId, int $blockId): ?int
+    {
+        if (!$this->supportsDailyPlanBlocks()) return null;
+        $block = $this->findOwnedDailyPlanBlock($userId, $blockId);
+        return $block === null ? null : (int) $block['daily_plan_item_id'];
     }
 
     private function routineItemExpression(): string
@@ -2235,6 +2468,7 @@ final class CalendarRepository
                AND dpb.daily_plan_item_id = :daily_plan_item_id
                AND dp.calendar_day_id = :calendar_day_id
                AND dp.user_id = :user_id
+               AND dpi.deleted_at IS NULL
              LIMIT 1'
         );
         $stmt->execute([
@@ -2256,6 +2490,7 @@ final class CalendarRepository
              INNER JOIN daily_plan_items dpi ON dpi.id = dpb.daily_plan_item_id
              INNER JOIN daily_plans dp ON dp.id = dpi.daily_plan_id
              WHERE dpb.id = :daily_plan_block_id
+               AND dpb.manual_status <> \'cancelled\'
                AND dp.calendar_day_id = :calendar_day_id
                AND dp.user_id = :user_id
              LIMIT 1'

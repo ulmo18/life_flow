@@ -180,8 +180,8 @@ $enabledBlockTemplates = array_values(array_filter($calendar['blockTemplates'] ?
                     <?php
                     $isFirstPlanSegment = (int) $segment['row'] === intdiv((int) $segment['startIndex'], 6);
                     $isLastPlanSegment = (int) $segment['row'] === intdiv((int) $segment['endIndex'] - 1, 6);
-                    $planStatusLabels = ['pending' => '미정', 'in_progress' => '진행 중', 'completed' => '완료', 'postponed' => '연기', 'cancelled' => '취소', 'external' => '위임'];
-                    $planStatusIcons = ['in_progress' => '·', 'completed' => 'V', 'postponed' => '→', 'cancelled' => 'X', 'external' => '○'];
+                    $planStatusLabels = ['pending' => '미정', 'completed' => '완료', 'cancelled' => '취소'];
+                    $planStatusIcons = ['pending' => '—', 'completed' => 'V', 'cancelled' => 'X'];
                     $planStatusLabel = $planStatusLabels[$segment['manualStatus'] ?? 'pending'] ?? '미정';
                     ?>
                     <button
@@ -206,6 +206,7 @@ $enabledBlockTemplates = array_values(array_filter($calendar['blockTemplates'] ?
                         data-plan-follows-todo="<?= !empty($segment['followsTodo']) ? '1' : '0' ?>"
                         data-plan-is-routine="<?= !empty($segment['isRoutine']) ? '1' : '0' ?>"
                         data-plan-todo-status-editable="<?= !empty($segment['todoStatusEditable']) && (empty($segment['isRoutine']) || $calendar['date'] === date('Y-m-d')) ? '1' : '0' ?>"
+                        data-plan-todo-status="<?= e((string) ($segment['todoStatus'] ?? 'pending')) ?>"
                         data-plan-reminder-enabled="<?= !empty($segment['reminderEnabled']) ? '1' : '0' ?>"
                         data-plan-reminder-timing="<?= e(json_encode($segment['reminderTiming'] ?? [], JSON_UNESCAPED_UNICODE)) ?>"
                         data-plan-reminder-minutes="<?= e((string) ($segment['reminderMinutesBefore'] ?? 5)) ?>"
@@ -213,7 +214,7 @@ $enabledBlockTemplates = array_values(array_filter($calendar['blockTemplates'] ?
                     >
                         <span class="calendar-importance-badge is-neutral"><?= e((string) ($segment['importanceBadge'] ?? 'D')) ?></span>
                         <span class="event-title"><?= e((string) $segment['title']) ?></span>
-                        <?php if ($planStatusLabel !== '미정'): ?><span class="calendar-plan-status" aria-hidden="true"><?= e($planStatusIcons[$segment['manualStatus']] ?? '') ?></span><?php endif; ?>
+                        <?php if (!empty($segment['blockId'])): ?><span class="calendar-plan-status" aria-hidden="true"><?= e($planStatusIcons[$segment['manualStatus'] ?? 'pending'] ?? '—') ?></span><?php endif; ?>
                         <?php if ($segment['blockId'] !== null && $isFirstPlanSegment): ?>
                             <span class="plan-block-resize-handle is-start" data-plan-block-resize="start" aria-hidden="true"></span>
                         <?php endif; ?>
@@ -343,9 +344,9 @@ $enabledBlockTemplates = array_values(array_filter($calendar['blockTemplates'] ?
             </div>
             <div class="calendar-block-status-container" data-plan-block-status-container>
                 <div class="calendar-block-status-heading"><strong>상태</strong><p data-plan-block-status-note aria-live="polite"></p></div>
-                <fieldset class="importance-choice-group calendar-block-status-choice ui-status-row" id="calendarPlanBlockStatus">
+                <fieldset class="importance-choice-group calendar-block-status-choice ui-status-row" id="calendarPlanBlockStatus" data-routine-status>
                     <legend class="sr-only">상태</legend>
-                    <?php foreach (['pending' => ['—', '미정'], 'in_progress' => ['·', '진행 중'], 'completed' => ['V', '완료'], 'postponed' => ['→', '연기'], 'external' => ['○', '위임'], 'cancelled' => ['X', '취소']] as $status => [$symbol, $label]): ?>
+                    <?php foreach (['pending' => ['—', '미정'], 'completed' => ['V', '완료'], 'cancelled' => ['X', '취소']] as $status => [$symbol, $label]): ?>
                         <label><input type="radio" name="plan_block_status_ui" value="<?= e($status) ?>"><span class="ui-choice-button"><strong aria-hidden="true"><?= e($symbol) ?></strong><small><?= e($label) ?></small></span></label>
                     <?php endforeach; ?>
                 </fieldset>
@@ -377,9 +378,9 @@ $enabledBlockTemplates = array_values(array_filter($calendar['blockTemplates'] ?
                 <?php if (!empty($calendar['isToday'])): ?><button type="button" data-condition-open><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 10h.01M16 10h.01M8 15c2.2 2 5.8 2 8 0"/></svg>오늘의 컨디션</button><?php endif; ?>
                 <?php if (!empty($calendar['planGroups'])): ?>
                 <?php endif; ?>
-                <button type="button" data-quick-memo-open><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg>메모 작성</button>
-                <button type="button" data-anniversary-open><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="14" rx="2"/><path d="M8 4v4m8-4v4M4 11h16m-8 2v5m-2.5-2.5h5"/></svg>기념일 추가</button>
-                <button type="button" data-retrospect-preview-open><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M7 8h10M7 11h4v5H7zM14 11h3M14 14h3M14 17h3"/></svg>발행 회고 보기</button>
+                <button type="button" data-quick-memo-open><?= lfIcon('memo') ?>메모 작성</button>
+                <button type="button" data-anniversary-open><?= lfIcon('anniversary') ?>기념일 추가</button>
+                <button type="button" data-retrospect-preview-open><?= lfIcon('review') ?>발행 회고 보기</button>
             </div>
         </div>
         <div class="calendar-fab-buttons">
@@ -496,7 +497,7 @@ $enabledBlockTemplates = array_values(array_filter($calendar['blockTemplates'] ?
                 </details>
             <?php endif; ?>
 
-            <?php if (!empty($availablePlanOptions)): ?>
+            <?php if (!empty($calendar['planBlocksEnabled'])): ?>
                 <button type="button" class="calendar-selection-row" data-actual-view-open="plan">
                     <span>계획과 연결</span>
                     <span class="calendar-selection-summary" data-plan-link-current hidden><strong data-plan-link-summary></strong><small data-plan-link-detail></small></span>
@@ -525,17 +526,17 @@ $enabledBlockTemplates = array_values(array_filter($calendar['blockTemplates'] ?
                 </div>
                 <div class="calendar-actual-actions ui-form-sheet-actions"><button type="submit" class="btn btn-primary">일정 저장</button></div>
             </div>
-            <?php if (!empty($availablePlanOptions)): ?>
+            <?php if (!empty($calendar['planBlocksEnabled'])): ?>
                 <div class="ui-form-sheet-view calendar-selection-view" data-actual-view="plan" hidden>
                     <div class="calendar-sheet-header ui-form-sheet-header"><strong id="calendarCreatePlanSelectionTitle">계획 일정 선택</strong><button type="button" class="ui-close-button" data-actual-view-cancel aria-label="계획 선택 닫기">×</button></div>
                     <div class="ui-form-sheet-body calendar-selection-body">
                         <div class="calendar-selection-tabs" role="tablist" aria-label="계획 일정 필터"><button type="button" role="tab" aria-selected="true" data-plan-filter="recommended">추천</button><button type="button" role="tab" aria-selected="false" data-plan-filter="all">전체 계획</button></div>
                         <fieldset class="calendar-plan-links calendar-compact-selection-list" data-create-plan-group>
                             <legend class="sr-only">연결할 계획 일정 선택</legend>
-                            <label class="calendar-plan-link is-clear-option" hidden><input type="radio" name="daily_plan_item_id" value="" checked data-plan-summary="연결하기"><span>연결하지 않음</span><small>계획 연결 없음</small></label>
+                            <label class="calendar-plan-link is-clear-option" hidden><input type="radio" name="daily_plan_block_id" value="" checked data-plan-summary="연결하기"><span>연결하지 않음</span><small>계획 연결 없음</small></label>
                             <?php foreach ($availablePlanOptions as $option): ?>
                                 <label class="calendar-plan-link" data-plan-filter-item>
-                                    <input type="radio" name="daily_plan_item_id" value="<?= e((string) $option['itemId']) ?>" data-plan-title="<?= e((string) $option['title']) ?>" data-plan-summary="<?= e((string) $option['title']) ?>" data-plan-detail="<?= e((string) $option['timeRange']) ?>" data-plan-start-index="<?= $option['startIndex'] === null ? '' : e((string) $option['startIndex']) ?>" data-plan-end-index="<?= $option['endIndex'] === null ? '' : e((string) $option['endIndex']) ?>">
+                                    <input type="radio" name="daily_plan_block_id" value="<?= e((string) $option['blockId']) ?>" data-plan-title="<?= e((string) $option['title']) ?>" data-plan-summary="<?= e((string) $option['title']) ?>" data-plan-detail="<?= e((string) $option['timeRange']) ?>" data-plan-start-index="<?= $option['startIndex'] === null ? '' : e((string) $option['startIndex']) ?>" data-plan-end-index="<?= $option['endIndex'] === null ? '' : e((string) $option['endIndex']) ?>">
                                     <span><?= e((string) $option['title']) ?></span><small><?= e((string) $option['timeRange']) ?></small>
                                 </label>
                             <?php endforeach; ?>
@@ -615,7 +616,7 @@ $enabledBlockTemplates = array_values(array_filter($calendar['blockTemplates'] ?
                 <?php require __DIR__ . '/_quick-tag.php'; ?>
             </fieldset>
 
-            <?php if (!empty($calendar['planOptions'])): ?>
+            <?php if (!empty($calendar['planBlocksEnabled'])): ?>
                 <button type="button" class="calendar-selection-row" data-actual-view-open="plan"><span>계획과 연결</span><span class="calendar-selection-summary" data-plan-link-current hidden><strong data-plan-link-summary></strong><small data-plan-link-detail></small></span><b data-selection-action>연결하기 ›</b></button>
             <?php endif; ?>
 
@@ -640,12 +641,12 @@ $enabledBlockTemplates = array_values(array_filter($calendar['blockTemplates'] ?
 
                 </div>
             </div>
-            <?php if (!empty($calendar['planOptions'])): ?>
+            <?php if (!empty($calendar['planBlocksEnabled'])): ?>
                 <div class="ui-form-sheet-view calendar-selection-view" data-actual-view="plan" hidden>
                     <div class="calendar-sheet-header ui-form-sheet-header"><strong id="calendarEditPlanSelectionTitle">계획 일정 선택</strong><button type="button" class="ui-close-button" data-actual-view-cancel aria-label="계획 선택 닫기">×</button></div>
                     <div class="ui-form-sheet-body calendar-selection-body">
                         <div class="calendar-selection-tabs" role="tablist" aria-label="계획 일정 필터"><button type="button" role="tab" aria-selected="true" data-plan-filter="recommended">추천</button><button type="button" role="tab" aria-selected="false" data-plan-filter="all">전체 계획</button></div>
-                        <fieldset class="calendar-plan-links calendar-compact-selection-list" data-edit-plan-group><legend class="sr-only">연결할 계획 일정 선택</legend><label class="calendar-plan-link is-clear-option" hidden><input type="radio" name="daily_plan_item_id" value="" data-plan-summary="연결하기"><span>연결하지 않음</span><small>계획 연결 없음</small></label><?php foreach (($calendar['planOptions'] ?? []) as $option): ?><label class="calendar-plan-link <?= !empty($option['disabled']) ? 'is-disabled' : '' ?>" data-plan-filter-item data-plan-option="<?= e((string) $option['itemId']) ?>" data-plan-disabled="<?= !empty($option['disabled']) ? '1' : '0' ?>"><input type="radio" name="daily_plan_item_id" value="<?= e((string) $option['itemId']) ?>" data-plan-title="<?= e((string) $option['title']) ?>" data-plan-summary="<?= e((string) $option['title']) ?>" data-plan-detail="<?= e((string) $option['timeRange']) ?>" data-plan-start-index="<?= $option['startIndex'] === null ? '' : e((string) $option['startIndex']) ?>" data-plan-end-index="<?= $option['endIndex'] === null ? '' : e((string) $option['endIndex']) ?>" <?= !empty($option['disabled']) ? 'disabled' : '' ?>><span><?= e((string) $option['title']) ?></span><small><?= e((string) $option['timeRange']) ?><?= !empty($option['disabled']) ? ' · 이미 연결됨' : '' ?></small></label><?php endforeach; ?></fieldset>
+                        <fieldset class="calendar-plan-links calendar-compact-selection-list" data-edit-plan-group><legend class="sr-only">연결할 계획 일정 선택</legend><label class="calendar-plan-link is-clear-option" hidden><input type="radio" name="daily_plan_block_id" value="" data-plan-summary="연결하기"><span>연결하지 않음</span><small>계획 연결 없음</small></label><?php foreach (($calendar['planOptions'] ?? []) as $option): ?><label class="calendar-plan-link <?= !empty($option['disabled']) ? 'is-disabled' : '' ?>" data-plan-filter-item data-plan-option="<?= e((string) $option['blockId']) ?>" data-plan-disabled="<?= !empty($option['disabled']) ? '1' : '0' ?>"><input type="radio" name="daily_plan_block_id" value="<?= e((string) $option['blockId']) ?>" data-plan-title="<?= e((string) $option['title']) ?>" data-plan-summary="<?= e((string) $option['title']) ?>" data-plan-detail="<?= e((string) $option['timeRange']) ?>" data-plan-start-index="<?= $option['startIndex'] === null ? '' : e((string) $option['startIndex']) ?>" data-plan-end-index="<?= $option['endIndex'] === null ? '' : e((string) $option['endIndex']) ?>" <?= !empty($option['disabled']) ? 'disabled' : '' ?>><span><?= e((string) $option['title']) ?></span><small><?= e((string) $option['timeRange']) ?><?= !empty($option['disabled']) ? ' · 이미 연결됨' : '' ?></small></label><?php endforeach; ?></fieldset>
                     </div>
                     <div class="ui-form-sheet-actions calendar-selection-actions"><button type="button" class="btn btn-ghost" data-plan-clear>연결 해제</button><button type="button" class="btn btn-primary" data-actual-view-done>완료</button></div>
                 </div>

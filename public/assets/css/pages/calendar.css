@@ -539,7 +539,7 @@ body[data-theme='dark'] .cell.current-cell {
 #calendarPlanBlockEditForm .calendar-block-status-heading { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px var(--space-2); margin-bottom:var(--space-2); }
 #calendarPlanBlockEditForm .calendar-block-status-heading strong { font-size:var(--font-size-sm); }
 #calendarPlanBlockEditForm .calendar-block-status-heading p { margin:0; color:var(--color-text-muted); font-size:12px; }
-#calendarPlanBlockEditForm .calendar-block-status-choice { grid-template-columns:repeat(6,minmax(44px,1fr)); }
+#calendarPlanBlockEditForm .calendar-block-status-choice { grid-template-columns:repeat(3,minmax(44px,1fr)); }
 #calendarPlanBlockEditForm .calendar-block-status-choice label > span { display:grid; align-items:center; justify-content:center; gap:2px; min-height:48px; }
 #calendarPlanBlockEditForm .plan-reminder { margin:0; padding-block:0; }
 #calendarPlanBlockEditForm .plan-reminder-summary { min-height:56px; gap:var(--space-2); }
@@ -2319,6 +2319,7 @@ body[data-theme='dark'] .calendar-actual-form .calendar-additional-records .cale
 
 .calendar-fab-quick-actions button { display:flex; align-items:center; gap:8px; }
 .calendar-fab-quick-actions svg { flex:none; width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.calendar-fab-quick-actions .lf-icon { stroke-width:2; color:var(--color-text); }
 @media (max-width:767px) {
   .calendar-timetable-pair { touch-action:pan-y; }
   .calendar-page[data-calendar-work-mode][data-calendar-view='plan'] .calendar-timetable-panel.is-plan .daygrid-row { grid-template-columns:minmax(0,1fr) 28px; }

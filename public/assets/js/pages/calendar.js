@@ -349,14 +349,14 @@
       const picker = createPlanGroup.closest('[data-actual-view="plan"]');
       const summaryRow = eventForm.querySelector('[data-actual-view-open="plan"]');
       if (picker) picker.hidden = isUnscheduled;
-      if (summaryRow) summaryRow.hidden = isUnscheduled;
+      if (summaryRow) summaryRow.hidden = isUnscheduled || !createPlanGroup.querySelector('[data-plan-title]');
       createPlanGroup.hidden = false;
     }
     if (createRoutineGroup) {
       createRoutineGroup.hidden = isUnscheduled;
     }
 
-    const noneOption = eventForm.querySelector('input[name="daily_plan_item_id"][value=""]');
+    const noneOption = eventForm.querySelector('input[name="daily_plan_block_id"][value=""]');
     if (noneOption) {
       noneOption.checked = true;
     }
@@ -402,7 +402,7 @@
     const detail = form?.querySelector('[data-plan-link-detail]');
     const action = form?.querySelector('[data-selection-action]');
     const current = form?.querySelector('[data-plan-link-current]');
-    const selected = group.querySelector('input[name="daily_plan_item_id"]:checked');
+    const selected = group.querySelector('input[name="daily_plan_block_id"]:checked');
     if (!summary) return;
     const hasPlan = Boolean(selected?.value);
     summary.textContent = hasPlan
@@ -472,7 +472,7 @@
       delete label.dataset.recommendationRank;
     });
     if (!Number.isInteger(start) || !Number.isInteger(end)) return;
-    const candidates = Array.from(form.querySelectorAll('input[name="daily_plan_item_id"][data-plan-start-index]')).map(input => {
+    const candidates = Array.from(form.querySelectorAll('input[name="daily_plan_block_id"][data-plan-start-index]')).map(input => {
       const planStart = Number.parseInt(input.dataset.planStartIndex || '', 10);
       const planEnd = Number.parseInt(input.dataset.planEndIndex || '', 10);
       if (!Number.isInteger(planStart) || !Number.isInteger(planEnd) || input.disabled) return null;
@@ -505,7 +505,7 @@
   }
 
   function snapshotActualSelection(form, viewName) {
-    const selectedPlan = form.querySelector('input[name="daily_plan_item_id"]:checked');
+    const selectedPlan = form.querySelector('input[name="daily_plan_block_id"]:checked');
     actualViewSnapshots.set(form, {
       viewName,
       title: form.querySelector('input[name="title"]')?.value || '',
@@ -519,7 +519,7 @@
     if (!snapshot) return;
     const title = form.querySelector('input[name="title"]');
     if (title) title.value = snapshot.title;
-    checkRadio(form, 'daily_plan_item_id', snapshot.planId);
+    checkRadio(form, 'daily_plan_block_id', snapshot.planId);
     form.querySelectorAll('input[name="routine_ids[]"]').forEach(input => {
       input.checked = snapshot.routines.includes(input.value);
     });
@@ -533,7 +533,7 @@
       button.setAttribute('aria-selected', button.dataset.planFilter === filter ? 'true' : 'false');
     });
     view.querySelectorAll('[data-plan-filter-item]').forEach(row => {
-      const input = row.querySelector('input[name="daily_plan_item_id"]');
+      const input = row.querySelector('input[name="daily_plan_block_id"]');
       row.hidden = filter === 'recommended' && !row.classList.contains('is-recommended') && !input?.checked;
       row.style.order = filter === 'recommended' ? (row.dataset.recommendationRank || '99') : '';
     });
@@ -598,9 +598,9 @@
       ? (document.getElementById(button.dataset.eventMemoTarget)?.value || '')
       : (button.dataset.eventMemo || '');
     checkRadio(form, 'calendar_tag_id', button.dataset.eventTagId || '');
-    checkRadio(form, 'daily_plan_item_id', button.dataset.eventDailyPlanItemId || '');
+    checkRadio(form, 'daily_plan_block_id', button.dataset.eventPlanBlockId || '');
     syncPlanLinkSummary(editPlanGroup);
-    form.dataset.originalPlanId = button.dataset.eventDailyPlanItemId || '';
+    form.dataset.originalPlanId = button.dataset.eventPlanBlockId || '';
     const savedEnergyType = ['consume', 'recover'].includes(button.dataset.eventEnergyType || '')
       ? button.dataset.eventEnergyType
       : 'none';
@@ -624,9 +624,9 @@
       label.classList.toggle('is-disabled', shouldDisable);
     });
 
-    const currentPlanId = button.dataset.eventDailyPlanItemId || '';
+    const currentPlanId = button.dataset.eventPlanBlockId || '';
     form.querySelectorAll('[data-plan-option]').forEach(label => {
-      const input = label.querySelector('input[name="daily_plan_item_id"]');
+      const input = label.querySelector('input[name="daily_plan_block_id"]');
       if (!input) return;
 
       const shouldDisable = label.dataset.planDisabled === '1' && input.value !== currentPlanId;
@@ -642,7 +642,7 @@
 
     if (editPlanGroup) {
       const hasSelectablePlan = currentPlanId !== '' || Array.from(
-        editPlanGroup.querySelectorAll('input[name="daily_plan_item_id"]:not([value=""])')
+        editPlanGroup.querySelectorAll('input[name="daily_plan_block_id"]:not([value=""])')
       ).some(input => !input.disabled);
       const picker = editPlanGroup.closest('[data-actual-view="plan"]');
       const summaryRow = form.querySelector('[data-actual-view-open="plan"]');
@@ -1214,7 +1214,7 @@
     const followsTodo = button.dataset.planFollowsTodo === '1';
     const unavailableTodo = followsTodo && button.dataset.planTodoStatusEditable === '0';
     window.LifeFlowTodoFollowup?.open(planBlockEditSheet.querySelector('[data-todo-followup]'), {
-      itemId: Number(button.dataset.planItemId), status: button.dataset.planManualStatus || 'pending', editable: followsTodo && !unavailableTodo,
+      itemId: Number(button.dataset.planItemId), status: button.dataset.planTodoStatus || 'pending', editable: followsTodo && !unavailableTodo,
     });
     window.LifeFlowPlanReminder?.set(planBlockEditSheet.querySelector('[data-plan-reminder]'), {
       blockId: Number(button.dataset.planBlockId), enabled: button.dataset.planReminderEnabled === '1',
@@ -1245,20 +1245,15 @@
     const statusNote = planBlockEditSheet.querySelector('[data-plan-block-status-note]');
     if (statusGroup) {
       const status = button.dataset.planManualStatus || 'pending';
-      statusGroup.toggleAttribute('data-routine-status', button.dataset.planIsRoutine === '1');
       statusGroup.querySelectorAll('input').forEach(input => {
-        const hidden = button.dataset.planIsRoutine === '1' && !['pending', 'completed', 'cancelled'].includes(input.value);
-        input.closest('label').hidden = hidden;
         input.checked = input.value === status;
-        input.disabled = unavailableTodo || hidden;
+        input.disabled = unavailableTodo;
       });
       statusGroup.dataset.savedStatus = status;
-      statusGroup.dataset.followsTodo = followsTodo ? '1' : '0';
-      statusGroup.querySelector('input[value="completed"]').disabled = unavailableTodo || (!followsTodo && linkCount === 0);
     }
     if (statusNote) statusNote.textContent = unavailableTodo
       ? (button.dataset.planIsRoutine === '1' ? '일정에서는 오늘 루틴의 상태를 변경할 수 있어요.' : '삭제된 할 일의 마지막 상태')
-      : followsTodo ? '연결된 할 일에 즉시 반영' : linkCount > 0 ? '선택하면 바로 저장' : '실제 일정 연결 후 완료 가능';
+      : '이 계획의 상태를 변경합니다.';
     const actualSummary = planBlockEditSheet.querySelector('[data-plan-block-actual-summary]');
     const actualMinutes = Number.parseInt(button.dataset.planBlockActualMinutes || '0', 10) || 0;
     const actualDuration = `${Math.floor(actualMinutes / 60) ? `${Math.floor(actualMinutes / 60)}시간 ` : ''}${actualMinutes % 60 ? `${actualMinutes % 60}분` : (actualMinutes ? '' : '0분')}`.trim();
@@ -1287,43 +1282,38 @@
     if (!(input instanceof HTMLInputElement) || !input.checked) return;
     if (planBlockChangePending) return;
     const selectedStatus = input.value;
+    const previousStatus = group.dataset.savedStatus;
     const form = group.closest('form');
     const body = new FormData();
     body.set('_csrf_token', form.querySelector('[name="_csrf_token"]').value);
     body.set('daily_plan_block_id', form.querySelector('#calendarPlanBlockId').value);
     body.set('manual_status', selectedStatus);
-    const followsTodo = group.dataset.followsTodo === '1';
-    if (followsTodo) {
-      body.set('daily_plan_item_id', form.querySelector('#calendarPlanBlockItemId').value);
-      body.set('status', selectedStatus);
-    }
     setPlanBlockChangePending(true);
     try {
-      const response = await fetch(followsTodo ? '/todo/status' : '/calendar/plan-block/status', {method: 'POST', body, headers: {'Accept': 'application/json'}});
+      const response = await fetch('/calendar/plan-block/status', {method: 'POST', body, headers: {'Accept': 'application/json'}});
       const result = await response.json();
       if (!response.ok || !result.ok) throw new Error(result.message || '상태를 변경하지 못했습니다.');
-      if (form.querySelector('#calendarPlanBlockId').value === body.get('daily_plan_block_id')) {
-        group.dataset.savedStatus = selectedStatus;
-      }
-      const labels = {pending: '미정', in_progress: '진행 중', completed: '완료', postponed: '연기', cancelled: '취소', external: '위임'};
-      const icons = {in_progress: '·', completed: 'V', postponed: '→', cancelled: 'X', external: '○'};
-      document.querySelectorAll('[data-plan-block-id]').forEach(button => {
-        if (followsTodo ? button.dataset.planItemId !== body.get('daily_plan_item_id') : button.dataset.planBlockId !== body.get('daily_plan_block_id')) return;
+      group.dataset.savedStatus = selectedStatus;
+      const labels = {pending: '미정', completed: '완료', cancelled: '취소'};
+      const icons = {pending: '—', completed: 'V', cancelled: 'X'};
+      document.querySelectorAll('[data-plan-item-open][data-plan-block-id]').forEach(button => {
+        if (result.todoStatus && button.dataset.planItemId === form.querySelector('#calendarPlanBlockItemId')?.value) {
+          button.dataset.planTodoStatus = result.todoStatus;
+        }
+        if (button.dataset.planBlockId !== body.get('daily_plan_block_id')) return;
         button.dataset.planManualStatus = selectedStatus;
         button.setAttribute('aria-label', `${button.dataset.planItemTitle || ''} · ${labels[selectedStatus]}`);
         let badge = button.querySelector('.calendar-plan-status');
-        if (selectedStatus === 'pending') { badge?.remove(); return; }
-        if (!badge) { badge = document.createElement('span'); badge.className = 'calendar-plan-status'; badge.setAttribute('aria-hidden', 'true'); button.appendChild(badge); }
+        if (!badge) {
+          badge = document.createElement('span');
+          badge.className = 'calendar-plan-status';
+          badge.setAttribute('aria-hidden', 'true');
+          button.appendChild(badge);
+        }
         badge.textContent = icons[selectedStatus];
       });
-      if (followsTodo) document.querySelectorAll('[data-plan-block-source]').forEach(source => {
-        if (source.dataset.planItemId === body.get('daily_plan_item_id')) source.dataset.planTodoStatus = selectedStatus;
-      });
-      if (form.querySelector('#calendarPlanBlockId').value === body.get('daily_plan_block_id') && !planBlockEditSheet.hidden) {
-        if (followsTodo && ['in_progress', 'postponed'].includes(selectedStatus)) {
-          window.LifeFlowTodoFollowup?.setStatus(planBlockEditSheet.querySelector('[data-todo-followup]'), selectedStatus);
-        } else closePanels();
-      }
+      if (previousStatus === 'completed' && selectedStatus === 'pending') clearPlanBlockActualLinks(body.get('daily_plan_block_id'));
+      closePanels();
     } catch (error) {
       if (form.querySelector('#calendarPlanBlockId').value === body.get('daily_plan_block_id')) {
         group.querySelectorAll('input').forEach(option => { option.checked = option.value === (group.dataset.savedStatus || 'pending'); });
@@ -1348,21 +1338,18 @@
     return body;
   }
 
-  function refreshPlanLinkOptions(itemId) {
-    const isLinked = Array.from(actualLayer.querySelectorAll('[data-event-open]')).some(button => button.dataset.eventDailyPlanItemId === itemId);
-    const ranges = new Map();
-    planLayer.querySelectorAll('[data-plan-item-open]').forEach(button => {
-      if (button.dataset.planItemId === itemId && button.dataset.planBlockId) ranges.set(button.dataset.planBlockId, [Number(button.dataset.planItemStartIndex), Number(button.dataset.planItemEndIndex)]);
-    });
-    const detail = Array.from(ranges.values()).sort((a, b) => a[0] - b[0]).map(range => `${formatGridTime(range[0])}~${formatGridTime(range[1])}`).join(', ') || '시간 미정';
-    document.querySelectorAll('input[name="daily_plan_item_id"][data-plan-detail]').forEach(input => {
-      if (input.value !== itemId) return;
+  function refreshPlanLinkOptions(blockId) {
+    const block = Array.from(planLayer.querySelectorAll('[data-plan-item-open]')).find(button => button.dataset.planBlockId === String(blockId));
+    document.querySelectorAll('input[name="daily_plan_block_id"][data-plan-detail]').forEach(input => {
+      if (input.value !== String(blockId)) return;
       const label = input.closest('.calendar-plan-link');
-      if (label) { label.dataset.planDisabled = isLinked ? '1' : '0'; label.classList.toggle('is-disabled', isLinked); }
-      input.disabled = isLinked;
+      if (!block) { label?.remove(); return; }
+      input.dataset.planStartIndex = block.dataset.planItemStartIndex;
+      input.dataset.planEndIndex = block.dataset.planItemEndIndex;
+      const detail = `${formatGridTime(Number(input.dataset.planStartIndex))}~${formatGridTime(Number(input.dataset.planEndIndex))}`;
       input.dataset.planDetail = detail;
       const text = label?.querySelector('small');
-      if (text) text.textContent = detail + (isLinked ? ' · 이미 연결됨' : '');
+      if (text) text.textContent = detail;
     });
     document.querySelectorAll('[data-create-plan-group], [data-edit-plan-group]').forEach(syncPlanLinkSummary);
   }
@@ -1371,6 +1358,7 @@
     actualLayer.querySelectorAll('[data-event-open]').forEach(button => {
       if (button.dataset.eventDailyPlanBlockId !== blockId) return;
       button.dataset.eventDailyPlanBlockId = '';
+      button.dataset.eventPlanBlockId = '';
       button.dataset.eventDailyPlanItemId = '';
       button.classList.remove('is-linked');
     });
@@ -1379,11 +1367,6 @@
       button.dataset.planItemLinked = '0';
       button.dataset.planBlockActualCount = '0';
       button.dataset.planBlockActualMinutes = '0';
-      if (button.dataset.planFollowsTodo !== '1') {
-        button.dataset.planManualStatus = 'pending';
-        button.setAttribute('aria-label', `${button.dataset.planItemTitle || ''} · 미정`);
-        button.querySelector('.calendar-plan-status')?.remove();
-      }
     });
   }
 
@@ -1418,12 +1401,11 @@
     if (!planBlockDetachButton || planBlockChangePending || planBlockEditSheet.hidden) return;
     const form = planBlockDetachButton.closest('form');
     const blockId = form.querySelector('#calendarPlanBlockId').value;
-    const itemId = form.querySelector('#calendarPlanBlockItemId').value;
     setPlanBlockChangePending(true);
     try {
       const result = await savePlanBlockChange('/calendar/plan-block/detach', planBlockChangeBody(blockId));
       clearPlanBlockActualLinks(blockId);
-      refreshPlanLinkOptions(itemId);
+      refreshPlanLinkOptions(blockId);
       if (form.querySelector('#calendarPlanBlockId').value === blockId && !planBlockEditSheet.hidden) closePanels();
       showCalendarToast(result.message);
     } catch (error) {
@@ -1441,13 +1423,12 @@
     if (planBlockChangePending) return;
     const form = event.currentTarget;
     const blockId = form.querySelector('#calendarPlanBlockDeleteId').value;
-    const itemId = planBlockEditSheet.querySelector('#calendarPlanBlockItemId').value;
     setPlanBlockChangePending(true);
     try {
       const result = await savePlanBlockChange(form.action, new FormData(form));
       clearPlanBlockActualLinks(blockId);
       planLayer.querySelectorAll('[data-plan-item-open]').forEach(button => { if (button.dataset.planBlockId === blockId) button.remove(); });
-      refreshPlanLinkOptions(itemId);
+      refreshPlanLinkOptions(blockId);
       if (planBlockEditSheet.querySelector('#calendarPlanBlockId').value === blockId && !planBlockEditSheet.hidden) closePanels();
       showCalendarToast(result.message);
     } catch (error) {
@@ -1664,11 +1645,33 @@
 
   function appendPlanBlock(itemId, blockId, start, end, source) {
     const title = source?.dataset.planTitle || '계획';
+    [createPlanGroup, editPlanGroup].forEach(group => {
+      if (!group || Array.from(group.querySelectorAll('[data-plan-title]')).some(input => input.value === String(blockId))) return;
+      const label = document.createElement('label');
+      label.className = 'calendar-plan-link';
+      label.dataset.planFilterItem = '';
+      label.dataset.planOption = String(blockId);
+      const input = document.createElement('input');
+      input.type = 'radio';
+      input.name = 'daily_plan_block_id';
+      input.value = String(blockId);
+      input.dataset.planTitle = title;
+      input.dataset.planSummary = title;
+      input.dataset.planStartIndex = String(start);
+      input.dataset.planEndIndex = String(end);
+      input.dataset.planDetail = `${formatGridTime(start)}~${formatGridTime(end)}`;
+      const name = document.createElement('span');
+      name.textContent = title;
+      const detail = document.createElement('small');
+      detail.textContent = input.dataset.planDetail;
+      label.append(input, name, detail);
+      group.append(label);
+    });
     const importance = source?.dataset.planItemImportance || 'D';
     const followsTodo = !source?.dataset.blockTemplateId;
-    const status = followsTodo ? (source?.dataset.planTodoStatus || 'pending') : 'pending';
-    const statusLabels = {pending: '미정', in_progress: '진행 중', completed: '완료', postponed: '연기', cancelled: '취소', external: '위임'};
-    const statusIcons = {in_progress: '·', completed: 'V', postponed: '→', cancelled: 'X', external: '○'};
+    const status = 'pending';
+    const statusLabels = {pending: '미정'};
+    const statusIcons = {pending: '—'};
     let cursor = start;
     while (cursor < end) {
       const row = Math.floor(cursor / 6);
@@ -1831,20 +1834,7 @@
     if (!itemId || !blockId) return;
     saveRange('/calendar/plan-block/update', { calendar_mode:calendarMode, daily_plan_item_id:itemId, daily_plan_block_id:blockId, start_index:start, end_index:end }, result => {
       replaceRangeSegments(planLayer, '[data-plan-item-open]', 'planBlockId', blockId, start, end, false);
-      const ranges = new Map();
-      planLayer.querySelectorAll('[data-plan-item-open]').forEach(button => {
-        if (button.dataset.planItemId !== String(itemId) || !button.dataset.planBlockId) return;
-        ranges.set(button.dataset.planBlockId, [Number(button.dataset.planItemStartIndex), Number(button.dataset.planItemEndIndex)]);
-      });
-      const detail = Array.from(ranges.values()).sort((a, b) => a[0] - b[0]).map(range => `${formatGridTime(range[0])}~${formatGridTime(range[1])}`).join(', ');
-      document.querySelectorAll('input[name="daily_plan_item_id"][data-plan-detail]').forEach(input => {
-        if (input.value !== String(itemId)) return;
-        input.dataset.planDetail = detail;
-        const label = input.closest('.calendar-plan-link');
-        const text = label?.querySelector('small');
-        if (text) text.textContent = detail + (label.dataset.planDisabled === '1' ? ' · 이미 연결됨' : '');
-      });
-      document.querySelectorAll('[data-create-plan-group], [data-edit-plan-group]').forEach(syncPlanLinkSummary);
+      refreshPlanLinkOptions(blockId);
       if (result.notificationSyncPayload) window.LifeFlowAndroidBridge?.syncNotifications(result.notificationSyncPayload);
     });
   }
@@ -2809,7 +2799,7 @@
     });
     form.querySelectorAll('[data-plan-clear]').forEach(button => {
       button.addEventListener('click', () => {
-        checkRadio(form, 'daily_plan_item_id', '');
+        checkRadio(form, 'daily_plan_block_id', '');
         syncPlanLinkSummary(form.querySelector('[data-create-plan-group], [data-edit-plan-group]'));
       });
     });
@@ -2829,28 +2819,25 @@
     });
   });
 
-  eventForm.querySelectorAll('input[name="daily_plan_item_id"][data-plan-title]').forEach(input => {
-    input.addEventListener('change', () => {
-      if (input.checked) {
-        titleInput.value = input.dataset.planTitle || '';
-        syncPlanLinkSummary(createPlanGroup);
-      }
-    });
+  eventForm.addEventListener('change', event => {
+    const input = event.target;
+    if (!input.matches('input[name="daily_plan_block_id"][data-plan-title]') || !input.checked) return;
+    titleInput.value = input.dataset.planTitle || '';
+    syncPlanLinkSummary(createPlanGroup);
   });
-  eventForm.querySelector('input[name="daily_plan_item_id"][value=""]')?.addEventListener('change', () => {
+  eventForm.querySelector('input[name="daily_plan_block_id"][value=""]')?.addEventListener('change', () => {
     syncPlanLinkSummary(createPlanGroup);
   });
 
-  document.getElementById('calendarEventEditForm')?.querySelectorAll('input[name="daily_plan_item_id"][data-plan-title]').forEach(input => {
-    input.addEventListener('change', () => {
-      const form = input.form;
-      if (input.checked && input.value !== (form?.dataset.originalPlanId || '')) {
-        editTitleInput.value = input.dataset.planTitle || '';
-      }
-      syncPlanLinkSummary(editPlanGroup);
-    });
+  document.getElementById('calendarEventEditForm')?.addEventListener('change', event => {
+    const input = event.target;
+    if (!input.matches('input[name="daily_plan_block_id"][data-plan-title]') || !input.checked) return;
+    if (input.value !== (event.currentTarget.dataset.originalPlanId || '')) {
+      editTitleInput.value = input.dataset.planTitle || '';
+    }
+    syncPlanLinkSummary(editPlanGroup);
   });
-  document.getElementById('calendarEventEditForm')?.querySelector('input[name="daily_plan_item_id"][value=""]')?.addEventListener('change', () => {
+  document.getElementById('calendarEventEditForm')?.querySelector('input[name="daily_plan_block_id"][value=""]')?.addEventListener('change', () => {
     syncPlanLinkSummary(editPlanGroup);
   });
   document.querySelectorAll('[data-actual-form]').forEach(form => {
@@ -2872,6 +2859,7 @@
   // do not jump on page load.
   setCalendarMode(page.dataset.calendarMode || 'actual');
   const requestedPlanItem = new URL(window.location.href).searchParams.get('place_item');
+  if (new URLSearchParams(window.location.search).get('place') === '1') setCalendarWorkMode('plan-placement');
   if (requestedPlanItem && /^\d+$/.test(requestedPlanItem)) {
     const source = document.querySelector(`[data-plan-block-source][data-plan-item-id="${requestedPlanItem}"] [data-plan-block-source-select]`);
     if (source) {
@@ -2883,17 +2871,15 @@
   document.getElementById('calendarPlanItemDeleteForm')?.addEventListener('submit', async event => {
     const deleteForm = event.currentTarget;
     event.preventDefault();
-    const linked = planItemEditSheet.dataset.linked === '1';
+    const message = '계획도 함께 삭제돼요. 실제 일정은 남고, 계획과의 연결만 해제돼요.';
     const confirmed = ui && typeof ui.confirm === 'function'
       ? await ui.confirm({
           title: '계획 일정 삭제',
-          message: linked
-            ? '계획 일정을 삭제하면 연결은 끊어지지만 실제 일정은 유지됩니다.'
-            : '이 계획 일정을 삭제할까요?',
+          message,
           confirmText: '삭제',
           cancelText: '취소',
         })
-      : confirm(linked ? '연결을 끊고 계획 일정만 삭제할까요?' : '계획 일정을 삭제할까요?');
+      : confirm(message);
     if (confirmed) {
       if (typeof window.fetch !== 'function') {
         deleteForm.submit();
@@ -2929,6 +2915,8 @@
   const calendarScrollKey = `life-flow.calendar.scroll.${page.dataset.calendarDate || ''}`;
   const currentUrl = new URL(window.location.href);
   const shouldFocusOnEntry = currentUrl.searchParams.get('focus') === 'current';
+  const entrySlot = currentUrl.searchParams.get('at');
+  const hasEntrySlot = /^\d{1,3}$/.test(entrySlot ?? '') && Number(entrySlot) < 144;
   if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
 
   function preserveCalendarScroll() {
@@ -2970,6 +2958,15 @@
   }, { passive: true });
 
   const scheduleEntryFocus = () => {
+    if (hasEntrySlot) {
+      const grid = calendarMode === 'actual' ? actualDaygrid : daygrid;
+      const cell = grid?.querySelector(`.cell[data-index="${Number(entrySlot)}"]`);
+      if (cell) {
+        const offset = mobileView.matches ? timetableScroll?.getBoundingClientRect().top ?? 0 : 0;
+        scrollCalendar(Math.max(0, cell.getBoundingClientRect().top + calendarScrollTop() - offset - 48));
+      }
+      return;
+    }
     restoreCalendarScroll();
     if (!shouldFocusOnEntry) return;
     window.setTimeout(() => focusCurrentTimeOnce(true), 80);
@@ -3099,9 +3096,9 @@
       const hasRange = Number.isInteger(start) && Number.isInteger(end);
       openEventSheet(hasRange ? start : null, hasRange ? end : null, 'timed', !hasRange);
 
-      const planItemId = button.dataset.planItemId || '';
-      if (planItemId !== '') {
-        checkRadio(eventForm, 'daily_plan_item_id', planItemId);
+      const planBlockId = button.dataset.planBlockId || '';
+      if (planBlockId !== '') {
+        checkRadio(eventForm, 'daily_plan_block_id', planBlockId);
         syncPlanLinkSummary(createPlanGroup);
         titleInput.value = button.dataset.planTitle || '';
         focusSheetInput(titleInput);

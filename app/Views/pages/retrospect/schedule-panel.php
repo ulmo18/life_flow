@@ -1,5 +1,5 @@
                 <div class="retrospect-tab-panel" role="tabpanel" data-record-panel="schedule">
-                    <p class="form-hint">계획 달성률은 실제 일정이 연결되고 완료 상태인 계획을 기준으로 계산해요.</p>
+                    <p class="form-hint">취소한 계획을 제외하고 완료 상태인 계획의 비율을 보여줘요.</p>
                     <div class="retrospect-sort-tabs" aria-label="일정 정렬"><a href="/retrospect?date=<?= e($date) ?><?= $editQuery ?>&amp;sort=importance#schedule" <?= $retrospect['sort'] === 'importance' ? 'aria-current="page"' : '' ?>>중요도순</a><a href="/retrospect?date=<?= e($date) ?><?= $editQuery ?>&amp;sort=time#schedule" <?= $retrospect['sort'] === 'time' ? 'aria-current="page"' : '' ?>>시간순</a><a href="/retrospect?date=<?= e($date) ?><?= $editQuery ?>&amp;sort=tag#schedule" <?= $retrospect['sort'] === 'tag' ? 'aria-current="page"' : '' ?>>태그별</a></div>
                     <p class="msg msg-error" data-schedule-sort-error role="status" hidden></p>
                     <?php if (empty($retrospect['scheduleItems'])): ?><div class="retrospect-empty-action"><p>이 날짜에 계획된 일정이 없어요.</p><a class="btn btn-secondary" href="/calendar?date=<?= e($date) ?>">일정 추가</a></div>

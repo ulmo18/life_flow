@@ -14,7 +14,7 @@ const rows = [
   id:index, dataset:{sortImportance:importance}, status:{dataset:{savedStatus:status,isRoutine:routine ? '1' : '0'}},
   querySelector() { return this.status; },
 }));
-const list = {rows:[...rows], querySelectorAll(){return this.rows;}, append(row){this.rows.splice(this.rows.indexOf(row),1); this.rows.push(row);}};
+const list = {rows:[...rows], querySelector(){return null;}, querySelectorAll(){return this.rows;}, append(row){this.rows.splice(this.rows.indexOf(row),1); this.rows.push(row);}};
 const buttons = ['importance','type'].map(mode=>({dataset:{todoSort:mode}, attrs:{}, addEventListener(_name,fn){this.click=fn;}, setAttribute(key,value){this.attrs[key]=value;}}));
 const context = {page:{querySelector(){return list;},querySelectorAll(){return buttons;}}};
 vm.runInNewContext(source.slice(start,end),context);

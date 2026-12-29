@@ -40,6 +40,7 @@ final class SearchService
         foreach ($rows as $row) {
             $rowType = (string) $row['type'];
             if ($selectedType !== 'all' && $selectedType !== $rowType) continue;
+            $someday = $rowType === 'todo' && ($row['record_date'] ?? null) === \App\Models\CalendarRepository::SOMEDAY_DATE;
             $bodyCandidates = [(string) ($row['body'] ?? ''), (string) ($row['body_alt'] ?? ''), (string) ($row['body_alt2'] ?? '')];
             $body = trim((string) ($bodyCandidates[0] ?? ''));
             foreach ($bodyCandidates as $candidate) {
@@ -51,11 +52,12 @@ final class SearchService
                 'title' => $this->title($rowType, (string) $row['title']),
                 'snippet' => $this->snippet($body, $query),
                 'details' => $this->details($rowType, $row),
-                'date' => substr((string) ($row['record_date'] ?: $row['occurred_at']), 0, 10),
-                'href' => $this->href($rowType, (string) ($row['record_date'] ?? '')),
+                'date' => $someday ? '날짜 없음' : substr((string) ($row['record_date'] ?: $row['occurred_at']), 0, 10),
+                'href' => $someday ? '/todo?someday_id=' . (int) $row['id'] : $this->href($rowType, (string) ($row['record_date'] ?? '')),
             ];
         }
-        usort($items, static fn(array $a, array $b): int => strcmp($b['date'], $a['date']));
+        usort($items, static fn(array $a, array $b): int =>
+            (($a['date'] === '날짜 없음') <=> ($b['date'] === '날짜 없음')) ?: strcmp($b['date'], $a['date']));
 
         return ['query' => $query, 'selectedType' => $selectedType, 'types' => self::LABELS,
             'filterSummary' => $this->filterSummary($selectedType, $fromDate, $toDate),

@@ -7,6 +7,94 @@
   const endInput = timeForm?.querySelector('select[name="end_index"]');
   const message = document.querySelector('[data-todo-time-message]');
   const createLayer = document.querySelector('[data-todo-create-layer]');
+  const agendaForm = createLayer?.querySelector('[data-todo-agenda-form]');
+  if (agendaForm) {
+    const date = agendaForm.elements.date;
+    const dateMode = agendaForm.elements.date_mode;
+    const planEditor = agendaForm.querySelector('[data-todo-plan-editor]');
+    const rows = planEditor.querySelector('[data-todo-plan-rows]');
+    const rangeTemplate = planEditor.querySelector('[data-todo-plan-template]');
+    const reminder = agendaForm.querySelector('[data-todo-create-reminder]');
+    const routine = agendaForm.elements.is_routine;
+    const error = agendaForm.querySelector('[data-todo-agenda-error]');
+    const dateChoices = Array.from(agendaForm.querySelectorAll('[data-todo-date-choice]'));
+    function syncPlanFields() {
+      const someday = dateMode.value === 'someday';
+      routine.disabled = someday;
+      if (someday && routine.checked) {
+        routine.checked = false;
+        routine.dispatchEvent(new Event('change', {bubbles: true}));
+      }
+      planEditor.hidden = planEditor.disabled = someday || routine.checked;
+      reminder.hidden = reminder.querySelector('select').disabled = planEditor.disabled || rows.children.length === 0;
+      const location = agendaForm.querySelector('[data-location-fields]');
+      if (location) location.hidden = location.querySelector('[data-location-value]').disabled = routine.checked;
+    }
+    function selectDate(mode) {
+      dateMode.value = mode;
+      date.hidden = mode !== 'custom';
+      dateChoices.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.todoDateChoice === mode)));
+      const routineStart = agendaForm.elements.routine_start_date;
+      if (date.value && routineStart) {
+        routineStart.value = date.value;
+        routineStart.dispatchEvent(new Event('change'));
+      }
+      syncPlanFields();
+    }
+    dateChoices.forEach(button => button.addEventListener('click', () => {
+      const mode = button.dataset.todoDateChoice;
+      if (mode === 'custom') {
+        date.hidden = false;
+        selectDate('custom');
+        if (!window.LifeFlowDatePicker?.open(date, button)) date.focus();
+        return;
+      }
+      date.value = mode === 'tomorrow' ? date.dataset.tomorrow : date.defaultValue;
+      selectDate(mode);
+    }));
+    date.addEventListener('change', () => selectDate('custom'));
+    agendaForm.querySelector('[data-todo-add-range]').addEventListener('click', () => {
+      if (rows.children.length >= 144) return;
+      rows.append(rangeTemplate.content.cloneNode(true));
+      syncPlanFields();
+      rows.lastElementChild.querySelector('select').focus();
+    });
+    rows.addEventListener('click', event => {
+      const button = event.target.closest('[data-todo-remove-range]');
+      if (!button) return;
+      button.closest('.todo-plan-range').remove();
+      syncPlanFields();
+      agendaForm.querySelector('[data-todo-add-range]').focus();
+    });
+    routine.addEventListener('change', syncPlanFields);
+    agendaForm.querySelectorAll('[data-todo-recent]').forEach(button => button.addEventListener('click', () => {
+      agendaForm.elements.title.value = button.dataset.title;
+      const goal = agendaForm.elements.goal_id;
+      goal.value = button.dataset.goal;
+      if (goal.selectedIndex < 0) goal.value = '';
+      window.LifeFlowLocation?.fill(agendaForm, JSON.parse(button.dataset.location));
+    }));
+    const editDate = document.getElementById('todoEditSomedayDate');
+    editDate?.addEventListener('click', () => window.LifeFlowDatePicker?.open(editDate, editDate));
+    agendaForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      const submitter = agendaForm.querySelector('[type="submit"]');
+      if (submitter.disabled) return;
+      submitter.disabled = true;
+      error.hidden = true;
+      try {
+        const response = await fetch(agendaForm.action, {method: 'POST', body: new FormData(agendaForm), headers: {Accept: 'application/json'}});
+        const result = await response.json();
+        if (!response.ok || !result.ok) throw new Error(result.message || '할 일을 추가하지 못했어요.');
+        window.location.assign('/todo?date=' + encodeURIComponent(result.date || date.defaultValue));
+      } catch (failure) {
+        error.textContent = failure instanceof SyntaxError ? '저장 결과를 확인하지 못했어요.' : failure.message;
+        error.hidden = false;
+        submitter.disabled = false;
+      }
+    });
+    syncPlanFields();
+  }
   const routineCheckbox = createLayer?.querySelector('[data-todo-create-routine]');
   const routinePeriod = createLayer?.querySelector('[data-todo-routine-period]');
   if (routineCheckbox && routinePeriod) {
@@ -133,6 +221,11 @@
   async function deleteTodo() {
     if (!editId?.value || todoDeletePending) return;
     todoDeletePending = true;
+    const message = '계획도 함께 삭제돼요. 실제 일정은 남고, 계획과의 연결만 해제돼요.';
+    const confirmed = window.LifeFlowUI?.confirm
+      ? await window.LifeFlowUI.confirm({title: '할 일을 삭제할까요?', message, confirmText: '삭제'})
+      : window.confirm(message);
+    if (!confirmed) { todoDeletePending = false; return; }
     todoDeleteButton.disabled = true;
     const saveButton = editForm.querySelector('button[type="submit"]');
     if (saveButton) saveButton.disabled = true;
@@ -250,6 +343,9 @@
   if (routineCheckbox && new URLSearchParams(window.location.search).get('create') === 'routine') {
     routineCheckbox.checked = true;
     routineCheckbox.dispatchEvent(new Event('change'));
+    document.querySelector('[data-todo-create-open]')?.click();
+  }
+  if (window.location?.search && new URLSearchParams(window.location.search).get('create') === 'todo') {
     document.querySelector('[data-todo-create-open]')?.click();
   }
   function closeCreate() {
@@ -433,10 +529,11 @@
   const todoSortRows = todoSortList ? Array.from(todoSortList.querySelectorAll('[data-todo-item]')) : [];
   const todoImportanceOrder = {A: 0, B: 1, C: 2, D: 3};
   const todoStatusOrder = {pending: 0, in_progress: 1, completed: 2, cancelled: 3, postponed: 4, external: 5};
-  let todoSortMode = 'importance';
+  let todoSortMode = todoSortButtons.some(button => button.dataset.todoSort === 'time') ? 'time' : 'importance';
   function sortTodoRows() {
     if (!todoSortList) return;
     const rank = row => {
+      if (todoSortMode === 'time') return [Number(row.dataset.sortTime || '144'), 0, 0];
       const status = row.querySelector('[data-todo-block-status]')?.dataset;
       const importanceRank = todoImportanceOrder[row.dataset.sortImportance] ?? 4;
       const statusRank = todoStatusOrder[status?.savedStatus] ?? 6;
@@ -452,9 +549,15 @@
       return a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || left.index - right.index;
     });
     ordered.forEach(({row}) => todoSortList.append(row));
+    const heading = todoSortList.querySelector('[data-todo-untimed-heading]');
+    const firstUntimed = todoSortMode === 'time' && ordered.find(({row}) => row.dataset.sortTime === '');
+    if (heading) {
+      heading.hidden = !firstUntimed;
+      if (firstUntimed) firstUntimed.row.before(heading);
+    }
   }
   todoSortButtons.forEach(button => button.addEventListener('click', () => {
-    todoSortMode = button.dataset.todoSort === 'type' ? 'type' : 'importance';
+    todoSortMode = button.dataset.todoSort;
     todoSortButtons.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
     sortTodoRows();
   }));
@@ -518,7 +621,7 @@
     statusLoadVersion++;
   }
   function updateStatusOptions() {
-    statusLayer?.querySelector('.ui-status-row')?.toggleAttribute('data-routine-status', statusTrigger?.dataset.isRoutine === '1');
+    statusLayer?.querySelector('.ui-status-row')?.toggleAttribute?.('data-routine-status', statusTrigger?.dataset.isRoutine === '1');
     statusOptions.forEach(option => {
       option.hidden = statusTrigger?.dataset.isRoutine === '1'
         && !['pending', 'completed', 'cancelled'].includes(option.dataset.todoStatusOption);
@@ -562,6 +665,7 @@
       const response = await fetch('/todo/status', {method: 'POST', body, headers: {'Accept': 'application/json'}});
       const result = await response.json();
       if (!response.ok || !result.ok) throw new Error(result.message || '상태를 변경하지 못했습니다.');
+      if (window.location?.pathname === '/todo') { window.location.reload(); return; }
       document.querySelectorAll('[data-todo-block-status]').forEach(button => {
         if (button.dataset.itemId !== statusTrigger.dataset.itemId) return;
         button.dataset.savedStatus = status;
@@ -598,10 +702,105 @@
   }));
   statusSaveButton?.addEventListener('click', () => saveSelectedStatus(selectedStatus, true));
 
+  let movingAgenda = false;
+  async function moveAgenda(row, destination) {
+    if (movingAgenda || !row) return;
+    movingAgenda = true;
+    try {
+      const body = new FormData();
+      body.set('_csrf_token', editForm.elements._csrf_token.value);
+      body.set('daily_plan_item_id', row.dataset.itemId);
+      body.set('source_date', row.dataset.sourceDate);
+      body.set('destination', destination);
+      const response = await fetch('/todo/agenda/move', {method: 'POST', body, headers: {Accept: 'application/json'}});
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.message);
+      window.location.assign('/todo?date=' + encodeURIComponent(result.date));
+    } catch (error) {
+      showTodoDeleteMessage(error instanceof SyntaxError ? '이동 결과를 확인하지 못했어요.' : (error.message || '할 일을 옮기지 못했어요.'));
+      movingAgenda = false;
+    }
+  }
+  editForm?.querySelectorAll?.('[data-todo-agenda-move]')?.forEach(button =>
+    button.addEventListener('click', () => moveAgenda(editTrigger, button.dataset.todoAgendaMove)));
+
+  const dropTargets = Array.from(page.querySelectorAll('[data-todo-today-drop]'));
+  let agendaDrag;
+  function trackAgendaDrop(event) {
+    if (!agendaDrag || event.pointerId !== agendaDrag.pointerId) return;
+    const {grip, x, y} = agendaDrag;
+    if (!agendaDrag.active && Math.hypot(event.clientX - x, event.clientY - y) < 8) return;
+    agendaDrag.active = true;
+    grip.classList.add('is-dragging');
+    agendaDrag.target = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-todo-today-drop]');
+    dropTargets.forEach(target => target.classList.toggle('is-todo-drop-target', target === agendaDrag.target));
+    agendaDrag.yNow = event.clientY;
+    if (!agendaDrag.frame) agendaDrag.frame = requestAnimationFrame(scrollAgendaDrag);
+  }
+  function scrollAgendaDrag() {
+    if (!agendaDrag?.active) return;
+    const {yNow} = agendaDrag;
+    if (yNow < 100) window.scrollBy(0, -10);
+    else if (yNow > window.innerHeight - 100) window.scrollBy(0, 10);
+    agendaDrag.frame = requestAnimationFrame(scrollAgendaDrag);
+  }
+  document.querySelectorAll('[data-todo-agenda-grip]').forEach(grip => {
+    const row = grip.parentElement.querySelector('[data-todo-edit-open]');
+    let ignoreClick = false;
+    grip.addEventListener('pointerdown', event => {
+      if (!event.isPrimary || event.button !== 0 || movingAgenda) return;
+      ignoreClick = false;
+      agendaDrag = {grip, pointerId: event.pointerId, x: event.clientX, y: event.clientY};
+      grip.setPointerCapture(event.pointerId);
+    });
+    grip.addEventListener('pointermove', trackAgendaDrop);
+    const finish = event => {
+      if (!agendaDrag || event.pointerId !== agendaDrag.pointerId) return;
+      const drag = agendaDrag;
+      agendaDrag = null;
+      if (drag.frame) cancelAnimationFrame(drag.frame);
+      grip.classList.remove('is-dragging');
+      dropTargets.forEach(target => target.classList.remove('is-todo-drop-target'));
+      ignoreClick = drag.active;
+      if (drag.active && event.type === 'pointerup' && document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-todo-today-drop]')) {
+        moveAgenda(row, 'today');
+      }
+    };
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(type => grip.addEventListener(type, finish));
+    grip.addEventListener('click', event => {
+      if (ignoreClick && event.detail !== 0) { ignoreClick = false; return; }
+      row?.click();
+    });
+  });
+  sortTodoRows();
   document.querySelectorAll('[data-todo-edit-open]').forEach(button => button.addEventListener('click', () => {
     if (!editLayer || !editForm || !editId || !editTitle || editGoalInputs.length === 0) return;
     editTrigger = button;
     editId.value = button.dataset.itemId || '';
+    const actions = editForm.querySelector('[data-todo-agenda-sheet-actions]');
+    if (actions) {
+      const sourceDate = button.dataset.sourceDate;
+      const hasDate = Boolean(sourceDate) && button.dataset.someday !== '1';
+      actions.hidden = !sourceDate;
+      actions.querySelector('[data-todo-agenda-move="today"]').hidden = button.dataset.canMove !== '1';
+      actions.querySelector('[data-todo-agenda-move="someday"]').hidden = !hasDate || button.dataset.canMove !== '1';
+      const link = actions.querySelector('[data-todo-agenda-date-link]');
+      link.hidden = !hasDate;
+      link.href = hasDate ? '/todo?date=' + encodeURIComponent(sourceDate) : '/todo';
+      const readOnly = button.dataset.readOnly === '1';
+      editTitle.readOnly = readOnly;
+      editForm.querySelectorAll('input[name="importance"], input[name="goal_id"]').forEach(input => { input.disabled = readOnly; });
+      editForm.querySelector('[data-todo-delete]').hidden = readOnly || button.dataset.canDelete === '0' || hasDate;
+      editForm.querySelector('button[type="submit"]').hidden = readOnly;
+      editForm.querySelector('[data-location-fields]').hidden = readOnly;
+    }
+    const dateField = editForm.querySelector('[data-todo-someday-date]');
+    if (dateField) {
+      dateField.hidden = button.dataset.someday !== '1';
+      const input = dateField.querySelector('input');
+      input.disabled = dateField.hidden;
+      input.value = '';
+    }
     window.LifeFlowLocation?.open(editForm, 'todo', editId.value);
     editTitle.value = button.dataset.title || '';
     setEditGoal(button.dataset.goalId || '');
@@ -683,6 +882,38 @@
     if (editLayer && !editLayer.hidden) closeEdit();
   });
   const linkedItem = window.location?.search ? new URLSearchParams(window.location.search).get('item_id') : null;
+  const somedayItem = window.location?.search ? new URLSearchParams(window.location.search).get('someday_id') : null;
+  const openPlanKey = 'lifeflow.todo.open-plan:' + window.location?.search;
+  try {
+    const openPlanId = window.sessionStorage.getItem(openPlanKey);
+    if (openPlanId && /^\d+$/.test(openPlanId)) {
+      const details = page.querySelector(`[data-todo-item="${openPlanId}"] .todo-agenda-plans`);
+      if (details) details.open = true;
+      window.sessionStorage.removeItem(openPlanKey);
+    }
+  } catch { /* Session storage may be unavailable. */ }
+  document.addEventListener('change', async event => {
+    const select = event.target;
+    const form = select.closest?.('[data-todo-plan-status]');
+    if (!form || select.name !== 'manual_status') return;
+    const previous = Array.from(select.options).find(option => option.defaultSelected)?.value;
+    const body = new FormData(form);
+    select.disabled = true;
+    try {
+      const response = await fetch(form.action, {method: 'POST', body, headers: {Accept: 'application/json'}});
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.message);
+      const row = form.closest('[data-todo-item]');
+      if (row) {
+        try { window.sessionStorage.setItem(openPlanKey, row.dataset.todoItem); } catch { /* Reload still applies saved status. */ }
+      }
+      window.location.reload();
+    } catch (error) {
+      select.value = previous;
+      select.disabled = false;
+      showTodoDeleteMessage(error.message || '계획 상태를 변경하지 못했어요.');
+    }
+  });
   document.querySelectorAll('[data-todo-carryover-form]').forEach(form => form.addEventListener('submit', async event => {
     event.preventDefault();
     if (form.dataset.saving === '1') return;
@@ -703,5 +934,8 @@
   }));
   if (linkedItem && /^\d+$/.test(linkedItem)) {
     Array.from(document.querySelectorAll('[data-todo-block-status]')).find(button => button.dataset.itemId === linkedItem)?.click();
+  }
+  if (somedayItem && /^\d+$/.test(somedayItem)) {
+    document.querySelector(`[data-someday="1"][data-item-id="${somedayItem}"]`)?.click();
   }
 })();

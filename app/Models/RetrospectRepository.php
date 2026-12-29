@@ -552,7 +552,7 @@ final class RetrospectRepository
                 ce.memo,
                 ce.start_index,
                 ce.end_index,
-                ce.daily_plan_item_id AS plan_template_id,
+                ' . ($this->supportsDailyPlanBlocks() ? 'COALESCE(dpb.daily_plan_item_id, ce.daily_plan_item_id)' : 'ce.daily_plan_item_id') . ' AS plan_template_id,
                 ' . $blockColumn . ',
                 ce.calendar_tag_id,
                 ' . ($this->supportsDailyPlanBlocks() ? 'COALESCE(dpb.importance_snapshot, dpi.importance)' : 'dpi.importance') . ' AS plan_importance,
@@ -563,8 +563,8 @@ final class RetrospectRepository
                 ees.effect_type AS energy_effect_type,
                 ees.energy_value AS energy_value
              FROM calendar_events ce
-             LEFT JOIN daily_plan_items dpi ON dpi.id = ce.daily_plan_item_id
              ' . ($this->supportsDailyPlanBlocks() ? 'LEFT JOIN daily_plan_blocks dpb ON dpb.id = ce.daily_plan_block_id' : '') . '
+             LEFT JOIN daily_plan_items dpi ON dpi.id = ' . ($this->supportsDailyPlanBlocks() ? 'COALESCE(dpb.daily_plan_item_id, ce.daily_plan_item_id)' : 'ce.daily_plan_item_id') . '
              LEFT JOIN calendar_tags ct ON ct.id = ce.calendar_tag_id
                 AND ct.deleted_at IS NULL
              LEFT JOIN execution_energy_event_settings ees ON ees.calendar_event_id = ce.id
@@ -662,7 +662,7 @@ final class RetrospectRepository
             $goal = 'CASE WHEN dpb.title_snapshot IS NULL THEN dpi.goal_id ELSE dpb.goal_id_snapshot END';
             $planSql = 'SELECT ' . $goal . ' AS goal_id, dpb.id AS block_id, COALESCE(dpb.title_snapshot, dpi.title) AS title,
                 cd.calendar_date, dpb.start_index, dpb.end_index,
-                CASE WHEN dpi.source_block_template_id IS NULL THEN ' . $todoStatus . ' ELSE dpb.manual_status END AS current_status
+                dpb.manual_status AS current_status
                 FROM daily_plan_blocks dpb JOIN daily_plan_items dpi ON dpi.id = dpb.daily_plan_item_id
                 JOIN daily_plans dp ON dp.id = dpi.daily_plan_id
                 JOIN calendar_days cd ON cd.id = dp.calendar_day_id AND cd.user_id = dp.user_id

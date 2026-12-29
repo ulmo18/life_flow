@@ -5,7 +5,7 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync('public/assets/js/pages/todo.js', 'utf8');
 const start = source.indexOf("  const statusLayer = document.querySelector('[data-todo-status-layer]');");
-const end = source.indexOf("  document.querySelectorAll('[data-todo-edit-open]')", start);
+const end = source.indexOf('  let movingAgenda', start);
 assert.ok(start >= 0 && end > start);
 const element = (dataset = {}) => ({
   dataset, hidden: false, disabled: false, attrs: {}, handlers: {}, textContent: '',

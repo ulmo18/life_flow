@@ -1,4 +1,54 @@
 .todo-page { display: grid; gap: var(--space-4); padding-bottom: 92px; }
+.todo-agenda-context .daily-date-swipe { flex: 1 1 auto; background: none; }
+.todo-agenda-context .daily-date-picker { margin-inline-end: auto; }
+.todo-agenda-context .daily-date-arrow { color: var(--color-text-muted); }
+.todo-agenda-time-col { width: 66px; }
+.todo-agenda-status-col { width: 54px; }
+.todo-agenda-place { display: grid; place-items: center; width: 44px; min-height: 44px; margin-inline: auto; color: var(--color-text-muted); }
+.todo-agenda-place .lf-icon { width: 16px; height: 16px; }
+.todo-agenda-time { color: var(--color-text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.todo-agenda-meta { overflow-wrap: anywhere; }
+.todo-agenda-meta svg { width: 14px; height: 14px; vertical-align: middle; }
+.todo-agenda-routine { display: inline-flex; align-items: center; gap: 3px; flex: none; padding: 1px 5px; border-radius: var(--radius-sm); background: var(--color-surface-soft); }
+.todo-agenda-routine svg { width: 12px; height: 12px; }
+.todo-agenda-plans { font-size: 12px; }
+.todo-agenda-plans summary { min-height: 44px; }
+.todo-agenda-plans ul { list-style: none; margin: 0; padding: 0; }
+.todo-agenda-plans li { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-block: 4px; }
+.todo-agenda-plans .todo-tree-plan-status { order: 2; }
+.todo-agenda-plans .todo-tree-plan-status .input { min-width: 44px; padding-inline: 6px; }
+.todo-agenda-plan-minutes { margin-inline-start: auto; white-space: nowrap; }
+.todo-agenda-symbol { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 14px; font-weight: 800; }
+.todo-item:is([data-item-state="completed"], [data-item-state="cancelled"]) .todo-title-text { color: var(--color-text-muted); text-decoration: line-through; }
+.todo-agenda-section { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
+.todo-agenda-section h2, .todo-agenda-section h3 { margin: 0; font-size: var(--font-size-sm); }
+.todo-agenda-section h2 small, .todo-group-heading h2 small, .todo-agenda-section h3 { color: var(--color-text-muted); }
+.todo-agenda-list { padding: 0; margin: 0; list-style: none; }
+.todo-agenda-list li + li { border-top: 1px solid var(--border); }
+.todo-agenda-row { display: flex; align-items: stretch; }
+.todo-agenda-row-open { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: 48px; padding: 8px 12px; border: 0; background: none; color: inherit; text-align: start; font: inherit; overflow-wrap: anywhere; }
+.todo-agenda-grip { flex: 0 0 44px; min-height: 44px; border: 0; border-inline-start: 1px solid var(--border); background: transparent; color: var(--color-text-muted); font: inherit; font-size: 20px; touch-action: none; cursor: grab; user-select: none; }
+.todo-agenda-grip.is-dragging { cursor: grabbing; background: var(--color-surface-soft); }
+[data-todo-today-drop].is-todo-drop-target { outline: 2px solid var(--color-primary); outline-offset: 2px; background: var(--color-surface-soft); }
+.todo-today-shortcut { justify-self: start; }
+.todo-agenda-sheet-actions, .todo-untimed-heading { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.todo-agenda-sheet-actions[hidden], .todo-agenda-sheet-actions [hidden] { display: none; }
+.todo-untimed-heading { justify-content: space-between; }
+.todo-untimed-heading .btn, .todo-agenda-sheet-actions .btn { min-height: 44px; }
+.todo-agenda-list small { display: block; color: var(--color-text-muted); }
+.todo-agenda-add { width: 100%; border: 1px dashed var(--border); margin-top: var(--space-2); }
+.todo-agenda-form fieldset { min-inline-size: 0; margin: 0; border: 0; padding: 0; }
+.todo-agenda-form legend { font-size: var(--font-size-sm); margin-bottom: var(--space-2); }
+.todo-agenda-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.todo-agenda-chips button { min-height: 44px; max-width: 100%; overflow-wrap: anywhere; }
+.todo-agenda-date { margin-top: var(--space-2); }
+.todo-plan-range { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) 44px; align-items: center; gap: 6px; margin-bottom: 6px; }
+.todo-plan-range select { min-width: 0; width: 100%; }
+.todo-plan-add { padding-inline: 0; }
+.todo-agenda-inline { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; }
+.todo-agenda-inline select { justify-self: end; width: auto; max-width: 100%; }
+.todo-agenda-form [hidden], [data-todo-someday-date][hidden] { display: none; }
+[data-todo-create-layer] .ui-form-sheet-actions { position: sticky; bottom: 0; background: var(--color-surface); padding-block: 8px; }
 [data-todo-add-tab][hidden] { display: none; }
 .todo-tools { display: flex; justify-content: flex-end; }
 .todo-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
@@ -22,6 +72,9 @@
 .todo-table { table-layout: fixed; }
 .todo-table th { padding: 6px 8px; border-bottom: 1px solid var(--border); color: var(--color-text-muted); font-size: 12px; text-align: left; }
 .todo-table .todo-status-cell { width: 54px; padding-right: 2px; padding-left: 2px; text-align: center; }
+.todo-plan-progress { display:block; color:var(--color-text-muted); font-variant-numeric:tabular-nums; }
+.todo-tree-plan-status { margin-inline-start:auto; }
+.todo-tree-plan-status .input { min-height:44px; }
 .todo-create-form[hidden], .todo-template-picker[hidden], .todo-template-row[hidden], .todo-template-empty[hidden] { display: none; }
 [data-todo-recurring-form] [data-recurring-enabled][hidden],
 [data-todo-recurring-form] [data-recurring-delete][hidden] { display: none; }

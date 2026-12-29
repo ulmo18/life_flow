@@ -28,6 +28,7 @@ const ctx = {
   FormData: class { constructor() { this.values = {}; } set(key, value) { this.values[key] = value; } },
   fetch: async (_url, request) => { requests++; assert.equal(request.body.values.daily_plan_item_id, '7'); return {ok: !fail, json: async () => fail ? {ok: false, message: '실패'} : {ok: true}}; },
   window: {
+    confirm(message) { assert.match(message, /계획도 함께 삭제돼요/); return true; },
     performance: {now: () => clock},
     setTimeout(fn) { const id = ++timerId; timers.set(id, fn); return id; },
     clearTimeout(id) { timers.delete(id); },

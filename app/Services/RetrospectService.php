@@ -584,11 +584,12 @@ final class RetrospectService
         $planTotal = count($planBlocks);
         $planLinked = 0;
         $planCompleted = 0;
+        $activePlanTotal = 0;
         foreach ($planBlocks as $item) {
-            if (!empty($item['is_linked'])) {
-                $planLinked++;
-                if (($item['manualStatus'] ?? 'pending') === 'completed') $planCompleted++;
-            }
+            if (!empty($item['is_linked'])) $planLinked++;
+            if (($item['manualStatus'] ?? 'pending') === 'cancelled') continue;
+            $activePlanTotal++;
+            if (($item['manualStatus'] ?? 'pending') === 'completed') $planCompleted++;
         }
 
         $routineDone = 0;
@@ -603,8 +604,8 @@ final class RetrospectService
                 'planTotalCount' => $planTotal,
                 'planLinkedCount' => $planLinked,
                 'planUnlinkedCount' => max(0, $planTotal - $planLinked),
-                'planAchievementRate' => $this->percentage($planCompleted, $planTotal),
-                'planAchievementLabel' => $this->planAchievementLabel($planTotal, $this->percentage($planCompleted, $planTotal), $comparison['hasAmbiguousLinks']),
+                'planAchievementRate' => $this->percentage($planCompleted, $activePlanTotal),
+                'planAchievementLabel' => $this->planAchievementLabel($planTotal, $this->percentage($planCompleted, $activePlanTotal), $comparison['hasAmbiguousLinks']),
                 'routineTotalCount' => count($routineItems),
                 'routineDoneCount' => $routineDone,
                 'routineAchievementRate' => $this->percentage($routineDone, count($routineItems)),

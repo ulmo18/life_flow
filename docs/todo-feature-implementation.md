@@ -1,5 +1,18 @@
 # To-do Feature Implementation
 
+## 날짜별 할 일 목록과 추가 시트
+
+- 다가오는 것과 언젠가의 행을 누르면 상세 시트가 열린다. 날짜 소제목이나 시트의 ‘해당 날짜로 보기’는 날짜 목록으로 이동한다. 미래의 일반 할 일은 시트에서 내용을 편집할 수 있다.
+- 일반 할 일을 오늘로 옮기려면 행 오른쪽 손잡이를 오늘 영역에 끌어 놓거나 상세 시트의 ‘오늘로 이동’을 누른다. 미래 날짜를 지우면 언젠가로 이동한다. 이동 후 할 일은 시간 미정이며, 기존 계획과 실제 기록의 연결은 원래 날짜에 보존된다. 이동 자체에는 시간 충돌 확인이 없으며, 계획을 배치할 때 기존 규칙이 적용된다. 루틴 회차는 정해진 날짜를 유지한다.
+- 시간 미정 구간 위의 ‘시간 잡기’는 일정의 계획 배치 모드를 연다. 상태 버튼은 28px 기호와 44px 터치 영역을 사용한다.
+- 수동으로 확인할 때는 미래에 계획이 있는 할 일을 만들고, 손잡이로 오늘에 드롭한 뒤 원래 날짜의 일정과 오늘의 시간 미정 목록을 확인한다. 다른 행은 상세 시트의 버튼으로 옮기고 날짜 지우기·지정을 확인한다.
+
+- 공통 날짜 선택기와 이전·다음 날짜 이동을 사용한다. 첫 목록은 선택한 날짜의 할 일을 가장 이른 계획 시간순으로 표시하며 시간 미정은 뒤에 둔다. 중요도순과 루틴/일정순도 선택할 수 있다. 여러 계획은 행에서 펼쳐 구간별 소요 시간과 60분 형광펜을 볼 수 있고 상태도 구간별로 변경할 수 있다. 저장 후 목록을 갱신하고 변경한 행을 펼친 상태로 복원한다. 할 일 상태와 실제 기록은 기존 상태 시트에서 확인한다.
+- `다가오는 것`은 선택일 이후 등록된 할 일을 날짜와 시작 시간순으로 묶는다. `언젠가`는 날짜 없는 할 일이며, 수정 시 날짜 지정 또는 삭제가 가능하다. 날짜가 정해진 뒤에는 해당 날짜의 목록과 일정에서 사용할 수 있다. 이월한 할 일의 시간 미정 행은 원래 날짜를 표시한다.
+- `할 일 추가`는 최근에 추가한 날짜 있는 할 일 최대 3개에서 이름·목표·위치를 가져올 수 있다. 현재 선택일, 내일, 날짜 선택, 나중에 중에서 고르고 계획 시간을 필요한 만큼 추가할 수 있다. 일반 할 일의 계획 알림은 추가한 모든 계획 구간에 적용된다. 루틴은 반복 기간과 회차별 공통 시간 설정을 사용하며 날짜가 필요하다.
+- 같은 날짜에 겹치는 계획은 할 일까지 포함해 함께 저장을 취소하고 시트에 입력을 유지한다. 날짜 없는 할 일은 기존 날짜 기반 DB 구조의 내부 전용 날짜로 저장하며 사용자 화면과 검색에는 `날짜 없음`으로 표시한다. MySQL과 SQLite의 테이블 구조는 동일하게 유지한다.
+- 수동 확인은 날짜 이동 → 내일 할 일에 계획 두 구간 저장 → 다가오는 것에서 해당 날짜로 이동 → 나중에 할 일 추가 → 언젠가 항목에서 날짜 정하기 순서로 한다. 겹치는 구간을 입력하면 오류가 나오고 작성한 이름과 구간이 시트에 남는지도 확인한다.
+
 Create daily routines with `루틴으로 만들기` in the To-do add sheet. Selecting a routine name opens the shared routine editor and saving returns to the selected To-do date. Routine dates and times use the shared sheets. The routine rows show their round, total when applicable, and cumulative completion. Today’s routine state choices are pending, completed and cancelled. Past corrections are made with confirmation in Routine Collection. Importance order compares importance, status, then kind. Routine/schedule order compares kind (routine first), status, then importance. See `routine-feature-implementation.md`.
 
 ## Timed placement reminders
@@ -12,11 +25,11 @@ Today's To-do list starts with a collapsed notice when yesterday contains owned,
 
 `GET/POST /todo/followup` reads/saves an optional 500-character note on the owned source. Schedule Plan details and historical To-do state details can use the shared editor. Progress/postponed selections now reveal an optional next-action editor in the To-do state sheet and wait for the explicit 상태 저장 action. Other states retain immediate saving. The state and optional note share one owned update. The optional historical note remains available for reviewing yesterday’s original. Note saves never implicitly change state. The original-detail URL includes `item_id` so the source sheet opens directly.
 
-State choices in both sheets use one six-option row, in pending/progress/completed/postponed/delegated/cancelled order. Compact gaps retain 44px minimum targets; exceptionally narrow sheets may scroll horizontally. Existing MySQL installs require the follow-up and carryover migrations in `database-migrations.md`; SQLite upgrades automatically.
+To-do state choices use pending/progress/completed/postponed/delegated/cancelled order. Plan state choices use pending/completed/cancelled. Controls retain 44px minimum targets. Existing MySQL installs require the follow-up and carryover migrations in `database-migrations.md`; SQLite upgrades automatically.
 
 The “상태와 연결 기록” sheet renders the shared reminder editor under every timed Plan placement, including other dates. Each block independently owns its opt-in and 0/5/10/15/30/60-minute lead. Saving uses the Calendar reminder endpoint and synchronizes the block's actual date. Live controls and the inert detail template both refresh so closing/reopening retains the value. Untimed sources alone have no reminder editor. See `notification-feature-implementation.md`.
 
-The shared editor is initially collapsed. Expansion shows global states and a Settings link if either master/Plan notifications is off; otherwise it presents off/time choice buttons and save. Calendar Plan details reuse `/todo/status` to change this same source state, without a separate completion store or an Actual-link requirement.
+The shared editor is initially collapsed. Expansion shows global states and a Settings link if either master/Plan notifications is off; otherwise it presents off/time choice buttons and save.
 
 ## Role
 
@@ -26,9 +39,9 @@ The page opens on `할 일`, followed by `반복 할 일`. The To-do table shows
 
 To-dos and recurring templates with a linked Goal show a flag immediately after the name, including read-only and disabled-template rows. Long names truncate while keeping the flag visible; screen readers announce the Goal link.
 
-An item's state button opens a bottom sheet: `V 완료`, `X 취소`, `→ 연기`, `· 진행 중`, `○ 위임`, and `미정`. Selection saves the owned source via `POST /todo/status`, returns HTTP 200 JSON on success, updates the button without a reload, and closes the sheet. Completion does not require an Actual link. Failed saves keep the old state; malformed responses or network errors prompt a reload to verify the saved value without exposing technical parsing details. State can be set for any selected date; other source editing remains today-only. Calendar displays To-do-backed plans using the source state and importance; Retrospect has not yet adopted them.
+The state sheet uses `— 미정`, `· 진행 중`, `V 완료`, `→ 연기`, `○ 위임`, and `X 취소`. Each Plan row has its own state control with `—`, `V`, and `X`, saved through `POST /calendar/plan-block/status`. When all non-cancelled Plans are complete, the To-do completes. Partial completion shows `·` with a fraction such as `1/2`. All-cancelled Plans do not automatically complete a To-do.
 
-A To-do receives a brand-color highlighter behind its title when at least one linked Plan block is longer than 60 minutes. Blocks are evaluated individually, not summed; exactly 60 minutes, unplaced items, and estimated duration alone do not trigger it. Legacy timed items without block support use their own time range. A screen-reader-only description identifies the reason.
+A To-do receives a highlighter when one linked Plan spans at least six 10-minute slots. Two separate 30-minute Plans do not qualify. Legacy timed items without block support use their own time range.
 
 The tabs switch without navigation or a page reload and support arrow-key navigation. The To-do tab defaults to importance order A, B, C, D and can switch without a reload to routine/schedule order. Within the requested priority hierarchy, the status order is 미정, 진행 중, 완료, 취소, 연기, 위임. Equal values retain their initial order. A successful status change reapplies the selected order; a failed save leaves it unchanged. The recurring tab count includes only enabled templates; the unused group has its own count.
 
@@ -44,22 +57,18 @@ Selecting a recurring To-do name opens the existing recurring editor with its na
 
 The shared recurring sheet hides the usage-state and delete actions when creating a new template; both actions appear only while editing an existing template.
 
-`할 일 추가` is a floating action above the bottom navigator on every viewed date. Its bottom sheet accepts a title, importance and Goal, creates a time-unspecified `daily_plan_items` row for the selected date, and returns to that date after submission. Editing existing To-dos remains limited to today. To-do remains a view over the same Plan data rather than a parallel store.
+`할 일 추가` is an inline action below the agenda. Its bottom sheet supports the chosen date, multiple optional Plan ranges, and a single optional reminder applied to those ranges. Dated items retain the existing today-only source editor. Undated items may be edited or moved to a selected date.
 
 ## Completion
 
-- `POST /todo/complete` requires authentication and CSRF validation.
-- A timed Plan item first proposes its planned start and end indexes.
-- When the proposed range does not overlap another timed Actual event, the request creates a timed Actual event and links it to the Plan item in the repository transaction.
-- A time-unspecified item returns `needsTime`, with a current-time suggestion, before creating an Actual event.
-- An overlapping proposed range returns `needsTime` and preserves the attempted range so the time-selection sheet can open with useful defaults.
-- The server revalidates ownership, current date, range validity, overlap, and one-to-one active Plan linkage. Client-side checks are advisory only.
-- The Actual event copies the Plan title. Tag and memo start empty and remain editable from Today/Calendar.
+- Completing or cancelling from the state sheet updates only pending Plans to the same state. Completing from Dashboard additionally creates or reconnects Actuals through the individual Plans. `POST /todo/complete` follows the Dashboard completion rules.
+- Returning a completed To-do to pending resets its completed Plans and detaches their Actual links. The actual records remain visible in Calendar.
+- Postponing registers an untimed To-do for the next day. Time blocks whose start has not arrived are removed from the original date. Started blocks stay on their original date. Explicit in-progress carryover also creates an untimed To-do.
 
 ## Editing
 
 - Selecting an editable To-do's name opens its bottom sheet for title, importance and connected Goal. Names remain read-only for dates other than today or unavailable sources. The sheet does not expose time or Actual-link actions. Saving changes only these source details and preserves existing time, Plan blocks and Actual links; submitted schedule or link fields are ignored.
-- The same sheet provides `할 일 삭제` as a 1.5-second delayed button with fill progress. Releasing early shows a toast; leaving the button, canceling the pointer, closing the sheet or losing focus cancels the hold. Space and Enter support the same hold. Only today's owned source can be deleted. A successful deletion hides the source but preserves its placed Plan blocks and their Actual links; failed deletion shows an error and keeps the sheet available.
+- The same sheet provides `할 일 삭제` as a 1.5-second delayed button. Confirmation says `계획도 함께 삭제돼요`. Successful deletion removes all of today's owned To-do's placed Plans and detaches their Actuals, which remain in Calendar.
 - Goal connection uses the same inline summary-and-list pattern as Calendar's Plan connection without opening a secondary sheet. An unlinked item shows `연결하기 ›`; a linked item shows the selected Goal name, and the internally scrolling radio list continues to submit the existing `goal_id` field.
 - The To-do edit sheet omits the borders under the Goal picker and above its action row.
 - Rows do not display separate `시간 설정` or `완료` actions. General editing remains in the popover; the existing completion endpoint is retained for compatibility.
@@ -72,19 +81,19 @@ To-do creation, editing, recurring creation/editing, status and time sheets keep
 The shared To-do/Calendar importance controls use 44px radio targets and visible keyboard focus in both themes. Time inputs share equal shrinkable columns and common label typography; sheet height uses the dynamic viewport with a legacy `vh` fallback. Selection and persistence behavior are unchanged.
 
 - `GET /todo`: render the selected date's list, defaulting to today.
-- `POST /todo`: create a time-unspecified Plan item for the selected date, defaulting to today.
+- `POST /todo` creates a dated or undated To-do and any optional, non-overlapping dated Plans.
 - `POST /todo/update`: edit the title, importance and Goal of one owned item for the current date without altering its time or links.
-- `POST /todo/delete`: delete one owned source for today with CSRF protection; placed Plans and their Actual links remain.
+- `POST /todo/delete` removes today's owned To-do and its Plans, with CSRF protection.
 - `POST /todo/recurring`: create a reusable template using the shared Plan validation and storage, with CSRF protection.
-- `POST /todo/complete`: create and link the Actual event, or return an HTTP 409 JSON response requesting another time.
+- `POST /todo/complete` applies the Dashboard completion rules with CSRF protection.
 
 ## Persistence
 
-Timed and time-unspecified intentions share `daily_plan_items`. `todo_status` stores the explicit item state, initially `pending`; existing block states are not overwritten or automatically interpreted as item completion. A valid range has both `start_index` and `end_index`; an unspecified range has both values null. Actual execution stays separate in `calendar_events`.
+Timed and time-unspecified intentions share `daily_plan_items`. `todo_status` stores the source state and `daily_plan_blocks.manual_status` stores each Plan's state. Actual links resolve through `daily_plan_block_id`. Older item-only links remain readable as legacy records. Persisted states are reconciled on applicable edits without a bulk rewrite.
 
 ## Manual test checklist
 
-- Set a time-unspecified To-do to completed without an Actual and verify the symbol and accessible label update. Place it twice, connect several Actuals to one plan, and verify the state sheet includes each Actual's signed difference, internal scrolling and focus restoration. For an item without plans, verify its empty message. Delete the source and verify its read-only state and plan/Actual records remain accessible through the same button. Simulate a failed state request and verify the previous state remains.
+- Place two Plans and set the first to completed. Check `· 1/2` and confirm no Actual has been created. Complete from Dashboard, undo, and complete again. Check that existing Actual IDs are reused. Delete the source and verify both Plans disappear and their Actuals remain.
 
 - Confirm `할 일` is selected on entry and `반복 할 일` opens by touch and arrow keys without a reload. Use a recurring item on today and confirm it appears in the To-do list.
 - Check that each tab shows only its corresponding add button. Create a recurring item, verify it appears in that tab and the selected date remains unchanged, and simulate a failed save. On another date confirm the recurring add button remains available while `사용하기` remains disabled.

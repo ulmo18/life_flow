@@ -10,7 +10,6 @@ use App\Models\RoutineTodoRepository;
 final class TodoService
 {
     private CalendarRepository $calendarRepository;
-    private ExecutionEnergyService $executionEnergyService;
     private CalendarService $calendarService;
     private GoalService $goalService;
     private PlanService $planService;
@@ -18,7 +17,6 @@ final class TodoService
     public function __construct()
     {
         $this->calendarRepository = new CalendarRepository();
-        $this->executionEnergyService = new ExecutionEnergyService();
         $this->calendarService = new CalendarService();
         $this->goalService = new GoalService();
         $this->planService = new PlanService();
@@ -38,7 +36,7 @@ final class TodoService
         $day = $this->calendarRepository->findDay($userId, $date);
         $dayItems = $day === null
             ? []
-            : $this->calendarRepository->getDailyPlanItems($userId, (int) $day['id']);
+            : $this->calendarRepository->getDailyPlanItems($userId, (int) $day['id'], includeAgenda: true);
         $blocksByItem = [];
         $blockItems = [];
         $actualByItem = [];
@@ -98,8 +96,11 @@ final class TodoService
                     ? $this->formatTime((int) $item['start_index']) . '–' . $this->formatTime((int) $item['end_index'])
                     : t('todo.untimed');
             }
-            $hasLongPlan = count(array_filter($blocks, static fn(array $block): bool => ((int) $block['end_index'] - (int) $block['start_index']) * 10 > 60)) > 0;
-            if (!$blocksSupported && $isTimed) $hasLongPlan = ((int) $item['end_index'] - (int) $item['start_index']) * 10 > 60;
+            $hasLongPlan = count(array_filter($blocks, static fn(array $block): bool => (int) $block['end_index'] - (int) $block['start_index'] >= 6)) > 0;
+            if (!$blocksSupported && $isTimed) $hasLongPlan = (int) $item['end_index'] - (int) $item['start_index'] >= 6;
+            $activeBlocks = array_filter($blocks, static fn(array $block): bool => $block['manual_status'] !== 'cancelled');
+            $firstStart = $blocks === [] ? ($isTimed ? (int) $item['start_index'] : null) : (int) min(array_column($blocks, 'start_index'));
+            $doneBlocks = count(array_filter($activeBlocks, static fn(array $block): bool => $block['manual_status'] === 'completed'));
             $plannedRanges = array_map(fn(array $block): string => $this->formatTime((int) $block['start_index']) . '–' . $this->formatTime((int) $block['end_index']), $blocks);
             $actualRangesForItem = [];
             foreach ($actuals as $actual) {
@@ -117,6 +118,10 @@ final class TodoService
                 ],
 
                 'title' => (string) $item['title'],
+                'firstStart' => $firstStart,
+                'firstTime' => $firstStart === null ? '' : $this->formatTime($firstStart),
+                'carryoverDate' => $item['carryover_date'] ?? null,
+                'placeName' => $item['place_name'] ?? null,
                 'importance' => (string) ($item['importance'] ?? 'D'),
                 'todoStatus' => (string) ($item['todo_status'] ?? 'pending'),
                 'goalId' => $item['goal_id'] === null ? null : (int) $item['goal_id'],
@@ -127,6 +132,9 @@ final class TodoService
                 'plannedTimeRange' => $plannedRanges !== [] ? implode(' · ', $plannedRanges) : ($isTimed ? $this->formatTime((int) $item['start_index']) . '–' . $this->formatTime((int) $item['end_index']) : t('todo.untimed')),
                 'actualTimeRange' => $actualRangesForItem === [] ? '' : t('todo.actual_time', ['time' => implode(' · ', $actualRangesForItem)]),
                 'isLongDuration' => $hasLongPlan,
+                'planProgress' => ($item['todo_status'] ?? '') === 'in_progress' && $doneBlocks > 0 && $doneBlocks < count($activeBlocks)
+                    ? $doneBlocks . '/' . count($activeBlocks)
+                    : '',
                 'isCompleted' => $isCompleted,
                 'hasActual' => $actuals !== [] || $item['linked_event_id'] !== null,
                 'sourceUnavailable' => !empty($item['source_unavailable']),
@@ -154,6 +162,7 @@ final class TodoService
                     return [
                         'id' => (int) $block['daily_plan_block_id'],
                         'title' => (string) $block['title'],
+                        'startIndex' => (int) $block['start_index'],
                         'timeRange' => $this->formatTime((int) $block['start_index']) . '–' . $this->formatTime((int) $block['end_index']),
                         'reminderEnabled' => (int) ($block['reminder_enabled'] ?? 0) === 1,
                         'reminderMinutesBefore' => (int) ($block['reminder_minutes_before'] ?? 5),
@@ -161,7 +170,7 @@ final class TodoService
                         'minutes' => $minutes,
                         'actuals' => $linked,
                         'actualMinutes' => array_sum(array_column($linked, 'minutes')),
-                        'status' => (string) ($block['manual_status'] ?? 'pending'),
+                        'status' => in_array($block['manual_status'], ['completed', 'cancelled'], true) ? $block['manual_status'] : 'pending',
                         'isLinked' => !empty($block['is_linked']),
                     ];
                 }, $blocks),
@@ -228,11 +237,12 @@ final class TodoService
                     'title' => (string) $block['title'],
                     'importance' => $source['importance'] ?? ($block['source_deleted_at'] !== null ? (string) $block['source_importance'] : (string) ($block['importance'] ?? 'D')),
                     'goalTitle' => $block['goal_title'] === null ? null : (string) $block['goal_title'],
+                    'goalId' => $block['goal_id'] === null ? null : (int) $block['goal_id'],
                     'startIndex' => (int) $block['start_index'],
                     'endIndex' => (int) $block['end_index'],
                     'timeRange' => $this->formatTime((int) $block['start_index']) . '–' . $this->formatTime((int) $block['end_index']),
                     'actualTimeRanges' => $actualRanges,
-                    'status' => $source['todoStatus'] ?? ($block['source_deleted_at'] !== null ? (string) $block['source_todo_status'] : (string) ($block['manual_status'] ?? 'pending')),
+                    'status' => in_array($block['manual_status'], ['completed', 'cancelled'], true) ? $block['manual_status'] : 'pending',
                     'sourceId' => $source['id'] ?? null,
                     'isLinked' => !empty($block['is_linked']),
                 ];
@@ -247,6 +257,7 @@ final class TodoService
                     'title' => $item['title'],
                     'importance' => $item['importance'],
                     'goalTitle' => $item['goalTitle'],
+                    'goalId' => $item['goalId'],
                     'startIndex' => $item['startIndex'],
                     'endIndex' => $item['endIndex'],
                     'timeRange' => $this->formatTime($item['startIndex']) . '–' . $this->formatTime($item['endIndex']),
@@ -261,8 +272,15 @@ final class TodoService
         );
 
         $usedRecurringTemplateIds = $day === null ? [] : $this->calendarRepository->getUsedRecurringTemplateIds($userId, (int) $day['id']);
+        $agendaItems = array_values(array_filter($items, static fn(array $item): bool => !$item['sourceUnavailable']));
+        usort($agendaItems, static fn(array $a, array $b): int =>
+            [$a['firstStart'] ?? PHP_INT_MAX, $a['id']] <=> [$b['firstStart'] ?? PHP_INT_MAX, $b['id']]);
         return [
             'date' => $date,
+            'agendaItems' => $agendaItems,
+            'agendaCount' => count(array_filter($agendaItems, static fn(array $item): bool => $item['todoStatus'] !== 'cancelled')),
+            'progressCount' => count(array_filter($agendaItems, static fn(array $item): bool => $item['todoStatus'] === 'in_progress')),
+            'agendaCompletedCount' => count(array_filter($agendaItems, static fn(array $item): bool => $item['isCompleted'])),
             'todoStatusSupported' => $this->calendarRepository->supportsTodoStatus(),
             'planRemindersSupported' => $this->calendarRepository->supportsPlanBlockReminders(),
             'carryovers' => $this->calendarRepository->listTodoCarryovers($userId, $date),
@@ -294,7 +312,7 @@ final class TodoService
             if ($note !== '' && !$this->calendarRepository->supportsTodoFollowup()) return ['ok'=>false, 'code'=>503, 'message'=>'메모 저장을 위한 업데이트가 필요합니다.'];
         }
         if (!$this->calendarRepository->updateTodoStatus($userId, $itemId, $status, $note)) return ['ok'=>false, 'code'=>422, 'message'=>'상태를 변경하지 못했습니다.'];
-        return ['ok'=>true, 'status'=>$status];
+        return ['ok'=>true, 'status'=>$this->calendarRepository->getTodoFollowup($userId, $itemId)['todo_status'] ?? $status];
     }
 
     public function getFollowup(int $userId, int $itemId): array
@@ -352,64 +370,7 @@ final class TodoService
     /** @return array<string, mixed> */
     public function complete(int $userId, int $itemId, mixed $requestedStart, mixed $requestedEnd): array
     {
-        $item = $this->calendarRepository->getDailyPlanItemForCompletion($userId, $itemId);
-        if ($item === null || (string) $item['calendar_date'] !== date('Y-m-d')) {
-            return ['ok' => false, 'status' => 404, 'message' => t('todo.invalid')];
-        }
-        if ($item['linked_event_id'] !== null) {
-            return ['ok' => true, 'message' => t('todo.already_completed')];
-        }
-
-        $hasRequestedRange = $requestedStart !== null && $requestedStart !== ''
-            && $requestedEnd !== null && $requestedEnd !== '';
-        $startIndex = $hasRequestedRange ? filter_var($requestedStart, FILTER_VALIDATE_INT) : $item['start_index'];
-        $endIndex = $hasRequestedRange ? filter_var($requestedEnd, FILTER_VALIDATE_INT) : $item['end_index'];
-
-        if ($startIndex === null || $endIndex === null || $startIndex === false || $endIndex === false) {
-            [$suggestedStart, $suggestedEnd] = $this->suggestedRange();
-            return $this->needsTime(t('todo.need_time'), $suggestedStart, $suggestedEnd);
-        }
-
-        $startIndex = (int) $startIndex;
-        $endIndex = (int) $endIndex;
-        if ($startIndex < 0 || $endIndex > 144 || $startIndex >= $endIndex) {
-            [$suggestedStart, $suggestedEnd] = $this->suggestedRange();
-            return $this->needsTime(t('todo.need_time'), $suggestedStart, $suggestedEnd);
-        }
-
-        $date = (string) $item['calendar_date'];
-        if ($this->calendarRepository->hasOverlappingActualEvent($userId, $date, $startIndex, $endIndex)) {
-            return $this->needsTime(t('todo.time_conflict'), $startIndex, $endIndex);
-        }
-
-        $eventId = $this->calendarRepository->createActualEvent(
-            $userId,
-            $date,
-            (string) $item['title'],
-            'timed',
-            $startIndex,
-            $endIndex,
-            $itemId,
-            null,
-            ''
-        );
-
-        if ($eventId === null) {
-            $latest = $this->calendarRepository->getDailyPlanItemForCompletion($userId, $itemId);
-            if ($latest !== null && $latest['linked_event_id'] !== null) {
-                return ['ok' => true, 'message' => t('todo.already_completed')];
-            }
-            return $this->needsTime(t('todo.time_conflict'), $startIndex, $endIndex);
-        }
-
-        $this->executionEnergyService->saveDefaultEventSetting($userId, $eventId);
-        $feedback = $this->executionEnergyService->claimMilestoneFeedback($userId, $date);
-
-        return [
-            'ok' => true,
-            'eventId' => $eventId,
-            'message' => t('todo.completed_message') . ($feedback === null ? '' : ' ' . $feedback),
-        ];
+        return (new DashboardService())->changeStatus($userId, $itemId, 'completed');
     }
 
     /** @return array<string, mixed> */
@@ -434,8 +395,13 @@ final class TodoService
                 ],
             ];
         }
+        $someday = ($input['date_mode'] ?? '') === 'someday';
+        $selectedDate = $input['date'] ?? date('Y-m-d');
+        if (!$someday && (!is_string($selectedDate) || $this->normalizeDate($selectedDate) !== $selectedDate || $selectedDate >= CalendarRepository::SOMEDAY_DATE)) {
+            return ['ok' => false, 'message' => '날짜를 확인해 주세요.'];
+        }
         $validation = $this->calendarService->validateDailyPlanItemInput([
-            'date' => $input['date'] ?? date('Y-m-d'),
+            'date' => $someday ? date('Y-m-d') : $selectedDate,
             'location_json' => $input['location_json'] ?? null,
             'title' => $input['title'] ?? '',
             'importance' => $input['importance'] ?? 'D',
@@ -445,7 +411,9 @@ final class TodoService
         if (!$validation['ok']) {
             return ['ok' => false, 'message' => (string) (reset($validation['errors']) ?: '할 일 이름을 확인해주세요.')];
         }
+        if ($someday) $validation['data']['date'] = CalendarRepository::SOMEDAY_DATE;
         if (($input['is_routine'] ?? null) === '1') {
+            if ($someday) return ['ok' => false, 'message' => '루틴에는 시작일이 필요해요.'];
             $data = $validation['data'];
             $startInput = (string) ($input['routine_start_date'] ?? $data['date']);
             $data['date'] = $this->normalizeDate($startInput);
@@ -461,25 +429,108 @@ final class TodoService
                 $data['routineRange'] = [$startSlot, $endSlot];
             }
             return $data['date'] === $startInput && (new RoutineTodoService())->create($userId, $data, $end)
-                ? ['ok' => true, 'message' => '루틴을 추가했어요']
+                ? ['ok' => true, 'message' => '루틴을 추가했어요', 'date' => $data['date']]
                 : ['ok' => false, 'message' => '루틴을 추가하지 못했습니다. 이름과 시작일, 종료일(최대 365일)을 확인해 주세요.'];
         }
-        $itemId = $this->calendarService->createDailyPlanItem($userId, $validation['data']);
+        $starts = $input['plan_start'] ?? [];
+        $ends = $input['plan_end'] ?? [];
+        if (!is_array($starts) || !is_array($ends) || count($starts) !== count($ends) || count($starts) > 144) {
+            return ['ok' => false, 'message' => '계획 시간을 확인해 주세요.'];
+        }
+        $ranges = [];
+        $ends = array_values($ends);
+        foreach (array_values($starts) as $index => $startValue) {
+            $endValue = $ends[$index];
+            $start = filter_var($startValue, FILTER_VALIDATE_INT);
+            $end = filter_var($endValue, FILTER_VALIDATE_INT);
+            if ($someday || $start === false || $end === false || $start < 0 || $end > 144 || $start >= $end) {
+                return ['ok' => false, 'message' => '계획을 배치할 날짜와 시작·종료 시간을 확인해 주세요.'];
+            }
+            $ranges[] = [$start, $end];
+        }
+        usort($ranges, static fn(array $a, array $b): int => $a <=> $b);
+        $lead = $input['plan_reminder'] ?? '';
+        $reminder = $lead === '' ? null : filter_var($lead, FILTER_VALIDATE_INT);
+        if ($reminder !== null && ($ranges === [] || !in_array($reminder, NotificationService::PLAN_LEAD_MINUTES, true))) {
+            return ['ok' => false, 'message' => '계획 시간과 알림 설정을 확인해 주세요.'];
+        }
+        $itemId = $this->calendarRepository->createAgendaTodo($userId, $validation['data'], $ranges, $reminder);
         if ($itemId === null) {
-            return ['ok' => false, 'message' => '할 일을 추가하지 못했습니다.'];
+            return ['ok' => false, 'message' => $ranges === [] ? '할 일을 추가하지 못했습니다.' : '겹치는 계획이 있거나 계획을 저장하지 못했어요.'];
         }
 
         return [
             'ok' => true,
-            'message' => '할 일을 추가했어요',
+            'message' => $ranges === [] ? '할 일을 추가했어요' : '계획에 배치했어요',
+            'date' => $someday ? null : $validation['data']['date'],
             'item' => [
                 'id' => $itemId,
                 'title' => (string) $validation['data']['title'],
                 'importance' => (string) $validation['data']['importance'],
                 'goalId' => $validation['data']['goalId'] === null ? null : (int) $validation['data']['goalId'],
-                'scheduleType' => 'unscheduled',
+                'scheduleType' => $ranges === [] ? 'unscheduled' : 'timed',
             ],
         ];
+    }
+
+    public function getAgenda(int $userId, string $date): array
+    {
+        $upcoming = $someday = [];
+        foreach ($this->calendarRepository->todoAgendaRows($userId, date('Y-m-d')) as $row) {
+            $row['time'] = $row['first_start'] === null ? '' : $this->formatTime((int) $row['first_start']);
+            if ($row['calendar_date'] === CalendarRepository::SOMEDAY_DATE) {
+                $someday[] = $row;
+            } elseif ($row['calendar_date'] !== $date) {
+                $upcoming[$row['calendar_date']][] = $row;
+            }
+        }
+        return ['upcoming' => $upcoming, 'someday' => $someday, 'recent' => $this->calendarRepository->todoAgendaRows($userId, null)];
+    }
+
+    public function moveAgenda(int $userId, array $input): array
+    {
+        $id = filter_var($input['daily_plan_item_id'] ?? null, FILTER_VALIDATE_INT);
+        $expected = $input['source_date'] ?? null;
+        $today = date('Y-m-d');
+        $destination = $input['destination'] ?? null;
+        $target = $destination === 'someday' ? CalendarRepository::SOMEDAY_DATE : $today;
+        if (!$id || $id < 1 || !is_string($expected) || $expected <= $today || $this->normalizeDate($expected) !== $expected
+            || !in_array($destination, ['today', 'someday'], true)
+            || !$this->calendarRepository->moveAgendaTodo($userId, $id, $expected, $target)) {
+            return ['ok' => false, 'message' => '할 일을 옮기지 못했어요. 목록을 새로 열어 확인해 주세요.'];
+        }
+        $message = $target === $today ? '오늘로 옮겼어요.' : '언젠가로 옮겼어요.';
+        return ['ok' => true, 'message' => $message, 'date' => $today];
+    }
+
+    public function getReviewAgenda(int $userId, string $date): array
+    {
+        $someday = array_values(array_filter($this->getAgenda($userId, $date)['someday'],
+            static fn(array $item): bool => !in_array($item['todo_status'], ['completed', 'cancelled'], true)));
+        $priority = array_flip(['A', 'B', 'C', 'D']);
+        usort($someday, static fn(array $a, array $b): int =>
+            [($priority[$a['importance']] ?? 4), $a['id']] <=> [($priority[$b['importance']] ?? 4), $b['id']]);
+        $carried = [];
+        $day = new \DateTimeImmutable($date);
+        $reviewDay = $this->calendarRepository->findDay($userId, $date);
+        $items = $reviewDay === null ? [] : $this->calendarRepository->getDailyPlanItems($userId, (int) $reviewDay['id'], includeAgenda: true);
+        foreach ($items as $item) {
+            if ($item['carryover_date'] === null || in_array($item['todo_status'], ['completed', 'cancelled'], true)) continue;
+            $itemId = (int) $item['daily_plan_item_id'];
+            $original = $this->calendarRepository->getTodoFollowup($userId, $itemId);
+            $seen = [$itemId => true];
+            while (!empty($original['source_carryover_item_id'])) {
+                $sourceId = (int) $original['source_carryover_item_id'];
+                if (isset($seen[$sourceId])) break;
+                $source = $this->calendarRepository->getTodoFollowup($userId, $sourceId);
+                if ($source === null) break;
+                $seen[$sourceId] = true;
+                $original = $source;
+            }
+            $days = (int) (new \DateTimeImmutable($original['calendar_date'] ?? $date))->diff($day)->format('%r%a');
+            if ($days >= 3) $carried[] = ['id' => $itemId, 'title' => $item['title'], 'days' => $days];
+        }
+        return ['someday' => array_slice($someday, 0, 3), 'carried' => $carried];
     }
 
     /** @return array{ok: bool, message: string} */
@@ -501,8 +552,8 @@ final class TodoService
             ? null
             : $this->calendarRepository->getDailyPlanItemForCompletion($userId, (int) $itemId);
 
-        if ($item === null || (string) $item['calendar_date'] !== date('Y-m-d')) {
-            return ['ok' => false, 'message' => '수정할 오늘의 할 일을 찾을 수 없습니다.'];
+        if ($item === null || $item['calendar_date'] < date('Y-m-d') || (new RoutineTodoRepository())->occurrence($userId, (int) $itemId) !== null) {
+            return ['ok' => false, 'message' => '수정할 할 일을 찾을 수 없습니다.'];
         }
 
         $input['date'] = date('Y-m-d');
@@ -515,11 +566,18 @@ final class TodoService
             return ['ok' => false, 'message' => (string) (reset($validation['errors']) ?: '할 일 내용을 확인해주세요.')];
         }
 
-        if (!$this->calendarService->updateDailyPlanItemDetails($userId, $validation['data'])) {
+        $newDate = $input['schedule_someday_for'] ?? '';
+        if (!is_string($newDate) || ($newDate !== '' && ($item['calendar_date'] !== CalendarRepository::SOMEDAY_DATE
+            || $newDate === CalendarRepository::SOMEDAY_DATE || $this->normalizeDate($newDate) !== $newDate))) {
+            return ['ok' => false, 'message' => '날짜를 확인해 주세요.'];
+        }
+        $data = $validation['data'];
+        if (!$this->calendarRepository->updateDailyPlanItemDetails($userId, (int) $itemId, $data['title'], $data['importance'], $data['goalId'],
+            $data['locationChange'], $newDate === '' ? null : $newDate)) {
             return ['ok' => false, 'message' => '할 일을 수정하지 못했습니다.'];
         }
 
-        return ['ok' => true, 'message' => '할 일을 수정했습니다.'];
+        return ['ok' => true, 'message' => '할 일을 수정했습니다.', 'date' => $newDate === '' ? null : $newDate];
     }
 
     /** @return array<string, mixed> */
@@ -529,35 +587,13 @@ final class TodoService
             return ['ok' => false, 'message' => '루틴 회차는 취소하거나 루틴 모음에서 관리해 주세요.'];
         }
         $item = $itemId > 0 ? $this->calendarRepository->getDailyPlanItemForCompletion($userId, $itemId) : null;
-        if ($item === null || (string) $item['calendar_date'] !== date('Y-m-d')) {
+        if ($item === null || !in_array($item['calendar_date'], [date('Y-m-d'), CalendarRepository::SOMEDAY_DATE], true)) {
             return ['ok' => false, 'message' => '삭제할 오늘의 할 일을 찾을 수 없습니다.'];
         }
         if (!$this->calendarRepository->deleteDailyPlanItem($userId, $itemId)) {
             return ['ok' => false, 'message' => '할 일을 삭제하지 못했습니다.'];
         }
         return ['ok' => true, 'message' => '할 일을 삭제했습니다.'];
-    }
-
-    /** @return array<string, mixed> */
-    private function needsTime(string $message, int $startIndex, int $endIndex): array
-    {
-        return [
-            'ok' => false,
-            'status' => 409,
-            'needsTime' => true,
-            'startIndex' => $startIndex,
-            'endIndex' => $endIndex,
-            'message' => $message,
-        ];
-    }
-
-    /** @return array{0: int, 1: int} */
-    private function suggestedRange(): array
-    {
-        $start = ((int) date('G') * 6) + intdiv((int) date('i'), 10);
-        $start = min($start, 138);
-
-        return [$start, $start + 6];
     }
 
     private function formatTime(int $index): string

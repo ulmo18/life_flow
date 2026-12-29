@@ -97,6 +97,7 @@ final class PinboardController
         if ($json) $this->captureJson($error === '', $error === '' ? $notice : $error, $error === '' ? 201 : $status);
         if ($error === '') {
             $_SESSION['pinboard_capture_notice'] = $notice;
+            if (($_POST['open_pinboard'] ?? '') === '1') $this->redirect('/pinboard');
         } else {
             $_SESSION['pinboard_capture_error'] = $error;
             $_SESSION['pinboard_capture_text'] = mb_substr($content, 0, 1000);

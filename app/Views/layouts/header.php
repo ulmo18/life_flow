@@ -160,17 +160,18 @@ if ($showAppChrome) {
                 </div>
                 <div class="aside-nav-group">
                     <span class="aside-nav-label"><?= e(t('nav.manage')) ?></span>
-                    <a href="/pinboard" <?= $currentPath === '/pinboard' ? 'aria-current="page"' : '' ?>><?= e(t('nav.pinboard')) ?></a>
-                    <a href="/calendar" <?= $isCalendarActive ? 'aria-current="page"' : '' ?>><?= e(t('nav.schedule')) ?></a>
-                    <a href="/todo" <?= $currentPath === '/todo' ? 'aria-current="page"' : '' ?>><?= e(t('nav.todo')) ?></a>
-                    <a href="/manage/routines" <?= $isRoutineManageActive || $isRoutineActive ? 'aria-current="page"' : '' ?>><?= e(t('nav.routine')) ?></a>
-                    <a href="/retrospect" <?= $isRetrospectActive ? 'aria-current="page"' : '' ?>><?= e(t('nav.retrospect')) ?></a>
-                    <a href="/goal" <?= $isGoalActive ? 'aria-current="page"' : '' ?>><?= e(t('nav.goal')) ?></a>
-                    <a href="/memo" <?= $isMemoActive ? 'aria-current="page"' : '' ?>><?= e(t('nav.memo')) ?></a>
+                    <?php require_once __DIR__ . '/../components/lucide-icon.php'; ?>
+                    <a href="/pinboard" <?= $currentPath === '/pinboard' ? 'aria-current="page"' : '' ?>><?= lfIcon('pinboard') ?><?= e(t('nav.pinboard')) ?></a>
+                    <a href="/calendar" <?= $isCalendarActive ? 'aria-current="page"' : '' ?>><?= lfIcon('calendar') ?><?= e(t('nav.schedule')) ?></a>
+                    <a href="/todo" <?= $currentPath === '/todo' ? 'aria-current="page"' : '' ?>><?= lfIcon('todo') ?><?= e(t('nav.todo')) ?></a>
+                    <a href="/manage/routines" <?= $isRoutineManageActive || $isRoutineActive ? 'aria-current="page"' : '' ?>><?= lfIcon('routine') ?><?= e(t('nav.routine')) ?></a>
+                    <a href="/retrospect" <?= $isRetrospectActive ? 'aria-current="page"' : '' ?>><?= lfIcon('review') ?><?= e(t('nav.retrospect')) ?></a>
+                    <a href="/goal" <?= $isGoalActive ? 'aria-current="page"' : '' ?>><?= lfIcon('goal') ?><?= e(t('nav.goal')) ?></a>
+                    <a href="/memo" <?= $isMemoActive ? 'aria-current="page"' : '' ?>><?= lfIcon('memo') ?><?= e(t('nav.memo')) ?></a>
                 </div>
                 <div class="aside-nav-group">
                     <span class="aside-nav-label"><?= e(t('nav.tools')) ?></span>
-                    <a href="/plan" <?= $isPlanActive ? 'aria-current="page"' : '' ?>><?= e(t('nav.recurring_plan')) ?></a>
+                    <a href="/plan" <?= $isPlanActive ? 'aria-current="page"' : '' ?>><?= lfIcon('clock') ?><?= e(t('nav.recurring_plan')) ?></a>
                     <a href="/execution-energy" <?= $isExecutionEnergyActive ? 'aria-current="page"' : '' ?>><?= e(t('nav.execution_energy_manage')) ?></a>
                     <a href="/tags" <?= $currentPath === '/tags' ? 'aria-current="page"' : '' ?>><?= e(t('nav.tags')) ?></a>
                 </div>

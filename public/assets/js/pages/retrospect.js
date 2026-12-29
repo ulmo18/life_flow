@@ -257,6 +257,9 @@
       activeStepInput()?.focus();
       window.setTimeout(updateKeyboardLayout, 80);
     });
+    if (window.location?.search && new URLSearchParams(window.location.search).get('write') === '1') {
+      document.querySelector('[data-kpt-open]')?.click();
+    }
     collapse?.addEventListener('click', () => {
       body.hidden = !body.hidden;
       kptSheet.classList.toggle('is-collapsed', body.hidden);

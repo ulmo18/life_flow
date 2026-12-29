@@ -9,26 +9,27 @@
         </footer>
     <?php endif; ?>
     <?php if ($showAppChrome ?? false): ?>
+        <?php require_once __DIR__ . '/../components/lucide-icon.php'; ?>
         <div class="bottom-navigation-shell">
             <nav class="bottom-navigator" data-daily-date-session="<?= e(substr(hash('sha256', session_id()), 0, 24)) ?>" aria-label="<?= e(t('nav.primary')) ?>">
                 <a class="bottom-nav-item" href="/retrospect" <?= !empty($isRetrospectActive) ? 'aria-current="page"' : '' ?>>
-                    <span class="bottom-nav-icon" aria-hidden="true">▥</span>
+                    <span class="bottom-nav-icon"><?= lfIcon('review') ?></span>
                     <span><?= e(t('nav.retrospect')) ?></span>
                 </a>
                 <a class="bottom-nav-item" href="/manage/routines" <?= in_array($currentPath ?? '', ['/routine', '/manage/routines'], true) ? 'aria-current="page"' : '' ?>>
-                    <span class="bottom-nav-icon" aria-hidden="true">✓</span>
+                    <span class="bottom-nav-icon"><?= lfIcon('routine') ?></span>
                     <span><?= e(t('nav.routine')) ?></span>
                 </a>
                 <a class="bottom-nav-item" href="/todo" <?= ($currentPath ?? '') === '/todo' ? 'aria-current="page"' : '' ?>>
-                    <span class="bottom-nav-icon" aria-hidden="true">□</span>
+                    <span class="bottom-nav-icon"><?= lfIcon('todo') ?></span>
                     <span><?= e(t('nav.today_todo')) ?></span>
                 </a>
                 <a class="bottom-nav-item" href="/calendar?focus=current" <?= ($currentPath ?? '') === '/calendar' ? 'aria-current="page"' : '' ?>>
-                    <span class="bottom-nav-icon" aria-hidden="true">▦</span>
+                    <span class="bottom-nav-icon"><?= lfIcon('calendar') ?></span>
                     <span><?= e(t('nav.schedule')) ?></span>
                 </a>
                 <a class="bottom-nav-item" href="/pinboard" data-pinboard-quick-open aria-haspopup="dialog" aria-controls="pinboardQuickSheet" <?= ($currentPath ?? '') === '/pinboard' ? 'aria-current="page"' : '' ?>>
-                    <svg class="bottom-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M8 9h8m-8 4h8m-8 4h5"/></svg>
+                    <span class="bottom-nav-icon"><?= lfIcon('pinboard') ?></span>
                     <span><?= e(t('nav.pinboard')) ?></span>
                 </a>
             </nav>

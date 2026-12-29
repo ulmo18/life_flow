@@ -81,6 +81,19 @@ $selectedView = (string) ($selectedView ?? 'daily');
             <?php endif; ?>
         </section>
     <?php else: ?>
+        <?php if (!empty($reviewAgenda['someday']) || !empty($reviewAgenda['carried'])): ?>
+            <section class="retrospect-agenda-review ui-list-surface" aria-labelledby="retrospectAgendaTitle">
+                <h2 id="retrospectAgendaTitle">다시 살펴볼 할 일</h2>
+                <?php if (!empty($reviewAgenda['someday'])): ?>
+                    <h3>언젠가</h3>
+                    <ul><?php foreach ($reviewAgenda['someday'] as $item): ?><li><a href="/todo?someday_id=<?= (int) $item['id'] ?>"><?= e($item['title']) ?></a></li><?php endforeach; ?></ul>
+                <?php endif; ?>
+                <?php if (!empty($reviewAgenda['carried'])): ?>
+                    <h3>3일 이상 이관된 할 일</h3>
+                    <ul><?php foreach ($reviewAgenda['carried'] as $item): ?><li><a href="/todo?date=<?= e($date) ?>&amp;item_id=<?= (int) $item['id'] ?>"><?= e($item['title']) ?></a> <small><?= (int) $item['days'] ?>일</small></li><?php endforeach; ?></ul>
+                <?php endif; ?>
+            </section>
+        <?php endif; ?>
         <?php if ($showEmptyGuide): ?>
             <section class="retrospect-history"><?php $retrospectEmptyLines = ['아직 회고할 기록이 없어요.', '일정에서 하루를 기록해 보세요.']; $retrospectEmptyAction = ['href' => '/calendar?date=' . rawurlencode($date), 'label' => '일정으로 이동']; require __DIR__ . '/_empty-state.php'; unset($retrospectEmptyAction); ?></section>
         <?php elseif ($showPublishedCard): ?>
@@ -153,7 +166,7 @@ $selectedView = (string) ($selectedView ?? 'daily');
     <?php endif; ?>
 </main>
 
-<?php if ($selectedView === 'daily' && $canEdit && !$showEmptyGuide && !$showPublishedCard): ?>
+<?php if ($selectedView === 'daily' && $canEdit && (!$showEmptyGuide || ($_GET['write'] ?? '') === '1') && !$showPublishedCard): ?>
     <button type="button" class="btn btn-primary daily-floating-action retrospect-floating-review" data-kpt-open><?= $isSubmitted ? '회고 수정' : '회고하기' ?></button>
     <section class="retrospect-kpt-sheet" data-kpt-sheet hidden aria-labelledby="kptSheetTitle">
         <form id="retrospectKptForm" method="post" action="/retrospect/draft" data-kpt-form data-published="<?= $isSubmitted ? '1' : '0' ?>">

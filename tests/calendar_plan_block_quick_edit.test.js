@@ -15,7 +15,7 @@ class Body {
   get(key) { return this.values[key]; }
 }
 const classes = (...initial) => ({ values: new Set(initial), add(x) { this.values.add(x); }, remove(x) { this.values.delete(x); }, toggle(x, enabled) { if (enabled) this.add(x); else this.remove(x); } });
-const statusInputs = ['pending', 'completed', 'cancelled', 'postponed', 'in_progress', 'external'].map(value => new Input(value));
+const statusInputs = ['pending', 'completed', 'cancelled'].map(value => new Input(value));
 const importanceInputs = ['A', 'B', 'C', 'D'].map(value => new Input(value));
 const statusGroup = { dataset: {}, querySelectorAll: () => statusInputs, querySelector: () => statusInputs[1], addEventListener(_type, fn) { this.handler = fn; } };
 const importanceGroup = { dataset: {}, querySelectorAll: () => importanceInputs, addEventListener(_type, fn) { this.handler = fn; } };
@@ -72,7 +72,7 @@ function advance(ms) {
 }
 const context = {
   planBlockEditSheet:sheet, eventEditSheet:actualEditSheet, planLayer, actualLayer, HTMLInputElement:Input, FormData:Body,
-  document:{querySelectorAll: selector => selector === '[data-plan-block-id]' ? [segment] : [], getElementById: id => id === 'calendarEventDeleteForm' ? actualDeleteForm : deleteForm, createElement: () => ({setAttribute(){}}), addEventListener(type, fn) { documentListeners[type] = fn; }, hidden:false},
+  document:{querySelectorAll: selector => ['[data-plan-block-id]', '[data-plan-item-open][data-plan-block-id]'].includes(selector) ? [segment] : [], getElementById: id => id === 'calendarEventDeleteForm' ? actualDeleteForm : deleteForm, createElement: () => ({setAttribute(){}}), addEventListener(type, fn) { documentListeners[type] = fn; }, hidden:false},
   page:{dataset:{calendarDate:'2026-11-01'}},
   checkRadio(group, _name, value) { (group === sheet ? importanceInputs : group.querySelectorAll('input')).forEach(input => { input.checked = input.value === value; }); },
   openPanel() { sheet.hidden = false; }, closePanels() { closed++; sheet.hidden = true; },
@@ -96,25 +96,25 @@ module.exports = (async () => {
   assert.equal(statusContainer.hidden, false, 'Template-only block keeps status controls.');
   assert.equal(importanceGroup.hidden, false, 'Template-only block keeps importance controls.');
   assert.equal(linkControls.hidden, true, 'Unlinked blocks hide Actual controls');
-  assert.equal(statusInputs[1].disabled, true, 'Completion needs an Actual link');
+  assert.equal(statusInputs[1].disabled, false, 'Plan completion is independent of Actual links');
   context.openBlock({dataset:{planBlockId:'42', planItemId:'17', planItemImportance:'B', planManualStatus:'pending', planBlockActualCount:'1', planBlockActualMinutes:'40'}});
   assert.equal(linkNote.textContent, '실제 기록 1건 · 40분', 'Overview contains count and duration.');
   assert.equal(linkControls.hidden, false);
   assert.equal(statusInputs[1].disabled, false);
 
-  statusInputs[4].checked = true;
-  await statusGroup.handler({currentTarget:statusGroup, target:statusInputs[4]});
+  statusInputs[2].checked = true;
+  await statusGroup.handler({currentTarget:statusGroup, target:statusInputs[2]});
   assert.equal(closed, 1, 'Successful status closes the sheet');
-  assert.equal(segment.dataset.planManualStatus, 'in_progress');
+  assert.equal(segment.dataset.planManualStatus, 'cancelled');
   assert.equal(requests.at(-1).url, '/calendar/plan-block/status');
 
   sheet.hidden = false;
-  statusInputs[4].checked = false;
+  statusInputs[2].checked = false;
   statusInputs[0].checked = true;
   response = {ok:false, json:async () => ({ok:false, message:'상태 저장 실패'})};
   await statusGroup.handler({currentTarget:statusGroup, target:statusInputs[0]});
   assert.equal(closed, 1, 'Failed status keeps the sheet open');
-  assert.equal(statusInputs[4].checked, true, 'Failed status restores the previous selection');
+  assert.equal(statusInputs[2].checked, true, 'Failed status restores the previous selection');
   assert.equal(message, '상태 저장 실패');
 
   importanceGroup.dataset.savedImportance = 'B';
@@ -281,9 +281,9 @@ module.exports = (async () => {
   context.openBlock({dataset:{...segment.dataset, planFollowsTodo:'1', planBlockActualCount:'0'}});
   statusInputs[1].checked = true;
   await statusGroup.handler({currentTarget:statusGroup, target:statusInputs[1]});
-  assert.equal(requests.at(-1).url, '/todo/status', 'Linked blocks update the source To-do endpoint');
-  assert.equal(requests.at(-1).body.get('daily_plan_item_id'), '17');
-  assert.equal(requests.at(-1).body.get('status'), 'completed');
+  assert.equal(requests.at(-1).url, '/calendar/plan-block/status', 'Linked blocks update their own state');
+  assert.equal(requests.at(-1).body.get('daily_plan_block_id'), '42');
+  assert.equal(requests.at(-1).body.get('manual_status'), 'completed');
   assert.equal(segment.dataset.planManualStatus, 'completed');
   process.stdout.write('PASS calendar Plan block quick edit controls\n');
 })();

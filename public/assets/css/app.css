@@ -106,6 +106,9 @@ body[data-theme='dark'] {
 }
 
 * { box-sizing: border-box; }
+.lf-icon { display:inline-block; flex:none; width:1em; height:1em; vertical-align:middle; }
+.aside-nav .lf-icon { margin-inline-end:var(--space-2); color:var(--color-text); }
+.bottom-nav-item .lf-icon { color:var(--color-text); }
 
 body {
   margin: 0;
@@ -1644,14 +1647,6 @@ body[data-theme='dark'] .duration-highlight {
 .plan-page > .ui-menu-context, .routine-page > .ui-menu-context, .goal-page > .ui-menu-context, .memo-page > .ui-menu-context { padding-top:6px; }
 .page > .msg + .ui-menu-context { margin-top:0; }
 
-.dashboard-apps > h2 { margin:0 0 var(--space-4); font-size:var(--font-size-lg); }
-.dashboard-app-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); grid-auto-rows:minmax(88px,auto); gap:12px 8px; margin:0; padding:0; list-style:none; }
-.dashboard-app-grid > li { min-width:0; }
-.dashboard-app { display:flex; width:100%; min-height:88px; flex-direction:column; align-items:center; gap:8px; padding:4px 0; border:0; border-radius:var(--radius-md); background:transparent; color:var(--color-text); font:inherit; text-decoration:none; cursor:pointer; }
-.dashboard-app-icon { display:grid; place-items:center; width:clamp(44px,13vw,60px); max-width:100%; aspect-ratio:1; border:1px solid var(--border); border-radius:16px; background:var(--color-surface-soft); color:var(--color-primary-text); box-shadow:var(--shadow-sm); }
-.dashboard-app-icon svg { width:72%; height:72%; fill:color-mix(in srgb,var(--color-primary) 18%,transparent); stroke:currentColor; stroke-width:1.7; stroke-linejoin:round; }
-.dashboard-app-name { max-width:100%; font-size:11px; line-height:1.4; text-align:center; overflow-wrap:anywhere; }
-.dashboard-app:focus-visible { outline:3px solid var(--color-focus); outline-offset:2px; }
 
 .header-settings-back { display:grid; place-items:center; width:44px; height:44px; color:var(--color-text); border-radius:var(--radius-sm); text-decoration:none; }
 .header-settings-back svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }

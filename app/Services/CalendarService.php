@@ -106,7 +106,7 @@ final class CalendarService
             // The placement source list must contain every date-specific activity,
             // independently from Actual links or the optional block schema.
             'planActivityItems' => $this->buildPlanReminderItems($planItems, []),
-            'planOptions' => $this->buildPlanOptions($planBlocksEnabled ? $this->calendarRepository->getDailyPlanItems($userId, (int) $day['id'], true) : $planItems, $usedPlanItemIds, $planBlocksEnabled ? $planBlocks : []),
+            'planOptions' => $this->buildPlanOptions($planBlocksEnabled ? $planBlocks : []),
             'planSegments' => $planSegments,
             'actualSegments' => $actualSegments,
             'standaloneMemoGroups' => $this->buildStandaloneMemoGroups((new MemoRepository())->listForDate($userId, $date), $actualEvents),
@@ -170,7 +170,7 @@ final class CalendarService
         $scheduleType = 'timed';
         $startIndex = filter_var($input['start_index'] ?? null, FILTER_VALIDATE_INT);
         $endIndex = filter_var($input['end_index'] ?? null, FILTER_VALIDATE_INT);
-        $dailyPlanItemId = filter_var($input['daily_plan_item_id'] ?? null, FILTER_VALIDATE_INT);
+        $dailyPlanBlockId = filter_var($input['daily_plan_block_id'] ?? null, FILTER_VALIDATE_INT);
         $calendarTagId = filter_var($input['calendar_tag_id'] ?? null, FILTER_VALIDATE_INT);
         $memo = trim((string) ($input['memo'] ?? ''));
         $sourceEventId = filter_var($input['source_event_id'] ?? null, FILTER_VALIDATE_INT);
@@ -211,7 +211,7 @@ final class CalendarService
                 'scheduleType' => $scheduleType,
                 'startIndex' => $scheduleType === 'timed' && $startIndex !== false ? $startIndex : null,
                 'endIndex' => $scheduleType === 'timed' && $endIndex !== false ? $endIndex : null,
-                'dailyPlanItemId' => $scheduleType === 'timed' && $dailyPlanItemId !== false && $dailyPlanItemId > 0 ? $dailyPlanItemId : null,
+                'dailyPlanBlockId' => $scheduleType === 'timed' && $dailyPlanBlockId > 0 ? (int) $dailyPlanBlockId : null,
                 'calendarTagId' => $calendarTagId === false || $calendarTagId <= 0 ? null : $calendarTagId,
                 'memo' => $memo,
                 'sourceEventId' => $scheduleType === 'timed' && $sourceEventId !== false && $sourceEventId > 0
@@ -232,7 +232,7 @@ final class CalendarService
         $startIndex = filter_var($input['start_index'] ?? null, FILTER_VALIDATE_INT);
         $endIndex = filter_var($input['end_index'] ?? null, FILTER_VALIDATE_INT);
         $title = trim((string) ($input['title'] ?? ''));
-        $dailyPlanItemId = filter_var($input['daily_plan_item_id'] ?? null, FILTER_VALIDATE_INT);
+        $dailyPlanBlockId = filter_var($input['daily_plan_block_id'] ?? null, FILTER_VALIDATE_INT);
         $calendarTagId = filter_var($input['calendar_tag_id'] ?? null, FILTER_VALIDATE_INT);
         $memo = trim((string) ($input['memo'] ?? ''));
         $energyValidation = $this->executionEnergyService->validateEventSetting($userId, $input);
@@ -272,7 +272,7 @@ final class CalendarService
                 'scheduleType' => $scheduleType,
                 'startIndex' => $scheduleType === 'timed' && $startIndex !== false ? (int) $startIndex : null,
                 'endIndex' => $scheduleType === 'timed' && $endIndex !== false ? (int) $endIndex : null,
-                'dailyPlanItemId' => $scheduleType === 'timed' && $dailyPlanItemId !== false && $dailyPlanItemId > 0 ? $dailyPlanItemId : null,
+                'dailyPlanBlockId' => $scheduleType === 'timed' && $dailyPlanBlockId > 0 ? (int) $dailyPlanBlockId : null,
                 'calendarTagId' => $calendarTagId === false || $calendarTagId <= 0 ? null : $calendarTagId,
                 'memo' => $memo,
                 'energySetting' => $energyValidation['data'],
@@ -284,6 +284,9 @@ final class CalendarService
     /** @param array<string, mixed> $data */
     public function createActualEvent(int $userId, array $data): ?int
     {
+        $blockId = $data['dailyPlanBlockId'] ?? null;
+        $itemId = $blockId === null ? null : $this->calendarRepository->planBlockItemId($userId, $blockId);
+        if ($blockId !== null && $itemId === null) return null;
         $eventId = ($data['sourceEventId'] ?? null) !== null
             ? $this->calendarRepository->scheduleUnscheduledEvent(
                 $userId,
@@ -292,10 +295,11 @@ final class CalendarService
                 (string) $data['title'],
                 (int) $data['startIndex'],
                 (int) $data['endIndex'],
-                $data['dailyPlanItemId'] === null ? null : (int) $data['dailyPlanItemId'],
+                $itemId,
                 $data['calendarTagId'] === null ? null : (int) $data['calendarTagId'],
                 (string) $data['memo'],
-                locationChange: (array) ($data['locationChange'] ?? [])
+                locationChange: (array) ($data['locationChange'] ?? []),
+                dailyPlanBlockId: $blockId
             )
             : $this->calendarRepository->createActualEvent(
                 $userId,
@@ -304,9 +308,10 @@ final class CalendarService
                 (string) $data['scheduleType'],
                 $data['startIndex'] === null ? null : (int) $data['startIndex'],
                 $data['endIndex'] === null ? null : (int) $data['endIndex'],
-                $data['dailyPlanItemId'] === null ? null : (int) $data['dailyPlanItemId'],
+                $itemId,
                 $data['calendarTagId'] === null ? null : (int) $data['calendarTagId'],
                 (string) $data['memo'],
+                dailyPlanBlockId: $blockId,
                 locationChange: (array) ($data['locationChange'] ?? [])
             );
 
@@ -326,6 +331,9 @@ final class CalendarService
     /** @param array<string, mixed> $data */
     public function updateActualEvent(int $userId, array $data): bool
     {
+        $blockId = $data['dailyPlanBlockId'] ?? null;
+        $itemId = $blockId === null ? null : $this->calendarRepository->planBlockItemId($userId, $blockId);
+        if ($blockId !== null && $itemId === null) return false;
         $updated = $this->calendarRepository->updateActualEvent(
             $userId,
             (int) $data['eventId'],
@@ -334,9 +342,10 @@ final class CalendarService
             (string) $data['scheduleType'],
             $data['startIndex'] === null ? null : (int) $data['startIndex'],
             $data['endIndex'] === null ? null : (int) $data['endIndex'],
-            $data['dailyPlanItemId'] === null ? null : (int) $data['dailyPlanItemId'],
+            $itemId,
             $data['calendarTagId'] === null ? null : (int) $data['calendarTagId'],
             (string) $data['memo'],
+            dailyPlanBlockId: $blockId,
             locationChange: (array) ($data['locationChange'] ?? [])
         );
         if ($updated) {
@@ -691,6 +700,12 @@ final class CalendarService
         return $this->calendarRepository->updateDailyPlanBlockStatus($userId, $blockId, $status);
     }
 
+    public function planBlockTodoStatus(int $userId, int $blockId): string
+    {
+        $itemId = $this->calendarRepository->planBlockItemId($userId, $blockId);
+        return $itemId === null ? 'pending' : ($this->calendarRepository->getTodoFollowup($userId, $itemId)['todo_status'] ?? 'pending');
+    }
+
     public function planBlockFollowsTodo(int $userId, int $blockId): bool
     {
         return $this->calendarRepository->planBlockFollowsTodo($userId, $blockId);
@@ -703,6 +718,7 @@ final class CalendarService
 
     private function normalizeDate(?string $date): string
     {
+        if ($date === CalendarRepository::SOMEDAY_DATE) return date('Y-m-d');
         if (is_string($date) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) === 1) {
             $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
             if ($parsed instanceof DateTimeImmutable && $parsed->format('Y-m-d') === $date) {
@@ -898,32 +914,16 @@ final class CalendarService
     }
 
     /** @param array<int, array<string, mixed>> $blocks */
-    private function buildPlanOptions(array $blocks, array $usedPlanItemIds, array $planBlocks = []): array
+    private function buildPlanOptions(array $blocks): array
     {
-        $rangesByItem = [];
-        foreach ($planBlocks as $planBlock) {
-            $rangesByItem[(int) $planBlock['daily_plan_item_id']][] = $this->formatTimeRange((int) $planBlock['start_index'], (int) $planBlock['end_index']);
-        }
-        return array_map(function (array $block) use ($usedPlanItemIds, $rangesByItem): array {
-            $itemId = (int) $block['daily_plan_item_id'];
-            $importance = $this->normalizeImportance((string) ($block['importance'] ?? 'D'));
-            $isTimed = $block['start_index'] !== null && $block['end_index'] !== null;
-
-            return [
-                'itemId' => $itemId,
-                'templateId' => $itemId,
-                'title' => (string) $block['title'],
-                'importance' => $importance,
-                'importanceBadge' => $importance,
-                'scheduleType' => $isTimed ? 'timed' : 'unscheduled',
-                'startIndex' => $isTimed ? (int) $block['start_index'] : null,
-                'endIndex' => $isTimed ? (int) $block['end_index'] : null,
-                'timeRange' => !empty($rangesByItem[$itemId]) ? implode(', ', $rangesByItem[$itemId]) : ($isTimed
-                    ? $this->formatTimeRange((int) $block['start_index'], (int) $block['end_index'])
-                    : '시간 미정'),
-                'disabled' => in_array($itemId, $usedPlanItemIds, true),
-            ];
-        }, $blocks);
+        return array_map(fn(array $block): array => [
+            'blockId' => (int) $block['daily_plan_block_id'],
+            'title' => (string) $block['title'],
+            'startIndex' => (int) $block['start_index'],
+            'endIndex' => (int) $block['end_index'],
+            'timeRange' => $this->formatTimeRange((int) $block['start_index'], (int) $block['end_index']),
+            'disabled' => false,
+        ], $blocks);
     }
 
     /** @param array<int, array<string, mixed>> $blocks */
@@ -1004,7 +1004,8 @@ final class CalendarService
                         : $block['linked_event_id'] !== null,
                     'importance' => $importance,
                     'importanceBadge' => $importance,
-                    'manualStatus' => (string) ($followsTodo ? $block['source_todo_status'] : ($block['manual_status'] ?? 'pending')),
+                    'manualStatus' => in_array($block['manual_status'] ?? null, ['completed', 'cancelled'], true) ? $block['manual_status'] : 'pending',
+                    'todoStatus' => $block['source_todo_status'] ?? 'pending',
                     'followsTodo' => $followsTodo,
                     'isRoutine' => !empty($block['is_routine']),
                     'todoStatusEditable' => $followsTodo && $block['source_deleted_at'] === null,

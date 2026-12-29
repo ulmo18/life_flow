@@ -145,7 +145,9 @@ Try와 실제 일정의 연결은 현재 비활성화되어 발행 회고·일�
 
 - Read-only Routine calendar cells use the shared success/danger background and text tokens for O/X in both light and dark themes, while retaining their symbols and grid layout.
 
-For live daily reviews, Plan achievement counts blocks whose stored state is `completed` and which have a linked Actual. Actual linkage and time totals remain separate execution evidence; an in-progress linked block is not counted as achieved. Previously published snapshots keep their saved historical values until republished. Existing linked blocks must be backfilled before deployment as documented in `docs/database-migrations.md`.
+For live daily reviews, Plan achievement is the proportion of non-cancelled blocks whose stored state is `completed`. Actual links and execution time are separate evidence. Previously published snapshots keep their saved historical values until republished.
+
+작성 가능한 일일 회고에서는 미완료·미취소 ‘언젠가’ 항목을 중요도와 등록 순으로 최대 3개 보여준다. 이월의 첫 날짜부터 3일 이상 지난 해당일의 미완료 항목은 같은 영역에서 항목당 한 줄로 보여준다. 두 목록 모두 할 일 상세로 연결된다.
 
 - Published reports show a Goal review after daily KPT for Goals currently completed on that report date. The Goal review reuses the completed Goal review sheet’s current relationship, activity totals, and chronological activity history. Daily report snapshots stay unchanged; duplicate Goal milestones are suppressed when the Goal review is shown.
 

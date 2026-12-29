@@ -1,0 +1,96 @@
+# ============================================================
+#  pick.ulmo.kr — Apache(.htaccess) 설정 (카페24 공유호스팅용)
+#  * 이 파일은 FTP에서 숨김 파일로 보일 수 있습니다. 반드시 업로드하세요.
+#  * SSL 인증서 적용이 끝나기 전에는 아래 HTTPS 리다이렉트 주석을 풀지 마세요.
+# ============================================================
+
+Options -Indexes
+DirectoryIndex index.php
+AddDefaultCharset UTF-8
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /pick/
+
+  # [1] HTTPS 강제 리다이렉트 — Let's Encrypt 인증서 적용·확인 후 아래 두 줄의 #을 지우세요.
+  # RewriteCond %{HTTPS} !=on
+  # RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+  # [2] www 를 붙이지 않고 pick.ulmo.kr 로 통일하고 싶을 때만 사용
+  # RewriteCond %{HTTP_HOST} ^www\.pick\.ulmo\.kr$ [NC]
+  # RewriteRule ^ https://pick.ulmo.kr%{REQUEST_URI} [R=301,L]
+
+  # Apache 가 PHP 로 넘겨주는 Authorization 헤더 보존 (api/publish.php 토큰 인증용)
+  RewriteRule ^ - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+  # ── 민감 경로 차단 ──
+  RewriteRule ^(includes|content)(/|$) - [F,L]
+  RewriteRule ^config\.php$ - [F,L]
+  RewriteRule ^api/(?!publish\.php$).* - [F,L]
+  RewriteRule ^api$ - [F,L]
+  RewriteRule (^|/)\.(?!well-known) - [F,L]
+  RewriteRule \.(md|json|log|ini|bak|sql|sh|env)$ - [F,L]
+
+  # ── 실제 파일·폴더(assets/ 이미지·CSS, api/publish.php 등)는 그대로 서비스 ──
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+
+  # ── 나머지 모든 주소는 index.php 하나로 (클린 URL) ──
+  RewriteRule ^ index.php [QSA,L]
+</IfModule>
+
+# ── .md·설정 파일 직접 다운로드 차단 (mod_rewrite 가 꺼져 있을 때도 동작) ──
+<FilesMatch "^(config\.php|readme\.md|deploy\.md)$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+<FilesMatch "^\.">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+<FilesMatch "\.(md|json|log|ini|bak|sql|sh|env)$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+# ── 보안 헤더 ──
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+  # AdSense 연결 후 CSP 를 쓰고 싶다면 아래 예시를 참고해 주석을 해제하세요.
+  # (AdSense 는 추가로 https://pagead2.googlesyndication.com, https://googleads.g.doubleclick.net 등을 허용해야 합니다.)
+  # Header always set Content-Security-Policy "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' https://pagead2.googlesyndication.com https://fundingchoicesmessages.google.com; frame-src https://googleads.g.doubleclick.net https://tpc.googlesyndication.com"
+</IfModule>
+
+# ── 캐시 (정적 자산만, HTML 은 캐시하지 않음) ──
+<IfModule mod_expires.c>
+  ExpiresActive On
+  ExpiresByType text/css "access plus 7 days"
+  ExpiresByType image/svg+xml "access plus 30 days"
+  ExpiresByType image/png "access plus 30 days"
+  ExpiresByType image/jpeg "access plus 30 days"
+  ExpiresByType image/webp "access plus 30 days"
+</IfModule>
+
+# ── 압축 ──
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/plain text/css text/xml application/xml application/rss+xml image/svg+xml
+</IfModule>

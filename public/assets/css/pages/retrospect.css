@@ -124,3 +124,7 @@
 .retrospect-unpublished-state { border:0; box-shadow:none; }
 
 .retrospect-history-empty-action { display:flex; justify-content:center; padding:0 16px 16px; }
+.retrospect-agenda-review { padding: var(--space-3); margin-block-end: var(--space-3); }
+.retrospect-agenda-review h2, .retrospect-agenda-review h3 { margin: 0 0 var(--space-1); font-size: var(--font-size-sm); }
+.retrospect-agenda-review ul { margin: 0 0 var(--space-2); padding-inline-start: 1.2em; overflow-wrap: anywhere; }
+.retrospect-agenda-review a { display: inline-flex; align-items: center; min-height: 40px; }

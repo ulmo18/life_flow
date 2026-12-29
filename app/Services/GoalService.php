@@ -75,7 +75,10 @@ final class GoalService
                 $linkedRoutines[$goalId] ?? []
             );
             $goal['linkedTodoCount'] = (int) ($linkedTodos[$goalId] ?? 0);
-            $goal['linkedTodos'] = $todoItems[$goalId] ?? [];
+            $goal['linkedTodos'] = array_map(static function (array $todo): array {
+                if ($todo['calendar_date'] === \App\Models\CalendarRepository::SOMEDAY_DATE) $todo['calendar_date'] = '날짜 없음';
+                return $todo;
+            }, $todoItems[$goalId] ?? []);
             $goal['linkedScheduledPlans'] = array_map(fn(array $plan): array => [
                 'title' => (string) $plan['title'], 'date' => (string) $plan['calendar_date'],
                 'timeRange' => $this->indexToTime((int) $plan['start_index']) . ' ~ ' . $this->indexToTime((int) $plan['end_index']),

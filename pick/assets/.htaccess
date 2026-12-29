@@ -1,0 +1,12 @@
+# assets 폴더에서는 정적 파일만 서비스 (PHP 실행·목록 차단)
+Options -Indexes -ExecCGI
+
+<FilesMatch "\.(php|phtml|phar|cgi|pl|py|sh)$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>

@@ -124,6 +124,9 @@ final class ExecutionEnergyRepository
     /** @return array<int, array<string, mixed>> */
     public function listRemainingPlanItems(int $userId, string $date): array
     {
+        $blockMatch = (new CalendarRepository())->supportsDailyPlanBlocks()
+            ? ' OR ce.daily_plan_block_id IN (SELECT id FROM daily_plan_blocks WHERE daily_plan_item_id = dpi.id)'
+            : '';
         $stmt = $this->db->prepare(
             'SELECT dpi.id, dpi.title, dpi.start_index, dpi.end_index
              FROM daily_plan_items dpi
@@ -132,7 +135,7 @@ final class ExecutionEnergyRepository
              WHERE dp.user_id = :user_id AND cd.calendar_date = :energy_date AND dpi.deleted_at IS NULL
                AND NOT EXISTS (
                     SELECT 1 FROM calendar_events ce
-                    WHERE ce.daily_plan_item_id = dpi.id AND ce.user_id = dp.user_id AND ce.deleted_at IS NULL
+                    WHERE (ce.daily_plan_item_id = dpi.id' . $blockMatch . ') AND ce.user_id = dp.user_id AND ce.deleted_at IS NULL
                )
              ORDER BY CASE WHEN dpi.start_index IS NULL THEN 1 ELSE 0 END, dpi.start_index ASC, dpi.id ASC'
         );

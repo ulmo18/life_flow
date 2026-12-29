@@ -136,7 +136,10 @@
     const observer = new ResizeObserver(() => { if (root.open && value && map) { map.relayout(); map.setCenter(new window.kakao.maps.LatLng(value.lat,value.lng)); } });
     observer.observe(el('map'));
     form.addEventListener('reset', () => { generation++; queryVersion++; queueMicrotask(() => draw(null)); });
-    controllers.set(form, {open});
+    controllers.set(form, {open, fill(location) { generation++; queryVersion++; draw(location, true); }});
   });
-  window.LifeFlowLocation = {open(form, type, id) { return controllers.get(form)?.open(type, id); }};
+  window.LifeFlowLocation = {
+    open(form, type, id) { return controllers.get(form)?.open(type, id); },
+    fill(form, location) { controllers.get(form)?.fill(location); },
+  };
 })();

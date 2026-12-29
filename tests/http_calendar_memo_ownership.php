@@ -37,6 +37,7 @@ function csrf(string $html): string {
 $users = new App\Models\User();
 $ids = [];
 $jars = [];
+date_default_timezone_set('Asia/Seoul');
 try {
     $nonce = bin2hex(random_bytes(8));
     $password = bin2hex(random_bytes(16));
@@ -57,9 +58,24 @@ try {
     }
     $calendar = new App\Models\CalendarRepository();
     [$status, $html] = request('/dashboard', $jars['owner']);
-    httpCheck($status === 200 && substr_count($html, 'dashboard-next-step') === 1, 'Dashboard shows one next action');
-    httpCheck(str_contains($html, '<textarea class="input" id="pinboardCapture"'), 'Dashboard capture accepts multiple lines');
-    [$status] = request('/pinboard/capture', $jars['owner'], ['_csrf_token' => $tokens['owner'], 'content' => 'Live feedback fixture', 'return_to' => 'dashboard']);
+    httpCheck($status === 200 && str_contains($html, 'dashboard-status-line') && str_contains($html, 'dashboardReview')
+        && !str_contains($html, 'dashboard-app-grid'), 'Dashboard shows the unified workspace');
+    httpCheck(preg_match('/<textarea class="input" id="pinboardCapture"[^>]*rows="1"/', $html) === 1, 'Dashboard capture is a single field');
+    $dashboardCalendar = new App\Models\CalendarRepository();
+    $dashboardDate = date('Y-m-d');
+    $dashboardItem = $dashboardCalendar->createDailyPlanItem($ids['owner'], $dashboardDate, 'Dashboard check fixture', 'D', null, null, null, null);
+    $dashboardBlock = $dashboardCalendar->createDailyPlanBlock($ids['owner'], $dashboardItem, 18, 21);
+    httpCheck($dashboardBlock !== null, 'Dashboard plan block fixture');
+    $dashboardStatus = ['_csrf_token' => $tokens['owner'], 'item_id' => $dashboardItem, 'status' => 'completed'];
+    [$status] = request('/dashboard/status', $jars['owner'], array_diff_key($dashboardStatus, ['_csrf_token' => true]));
+    httpCheck($status === 403, 'Dashboard check requires CSRF');
+    [$status] = request('/dashboard/status', $jars['owner'], $dashboardStatus);
+    httpCheck($status === 303 && $dashboardCalendar->getTodoFollowup($ids['owner'], $dashboardItem)['todo_status'] === 'completed', 'Dashboard checks a scheduled item');
+    [$status] = request('/dashboard/status', $jars['owner'], $dashboardStatus);
+    $dashboardDay = $dashboardCalendar->findDay($ids['owner'], $dashboardDate);
+    $dashboardActuals = $dashboardCalendar->getActualEvents($ids['owner'], (int) $dashboardDay['id']);
+    httpCheck($status === 303 && count($dashboardActuals) === 1 && (int) $dashboardActuals[0]['daily_plan_block_id'] === $dashboardBlock, 'Repeated dashboard checks create just one linked Actual');
+    [$status] = request('/pinboard/capture', $jars['owner'], ['_csrf_token' => $tokens['owner'], 'content' => 'Live feedback fixture', 'return_to' => 'dashboard', 'open_pinboard' => '1']);
     httpCheck($status === 303, 'Capture fixture');
     [$status, $html] = request('/pinboard?review=1', $jars['owner']);
     httpCheck($status === 200 && preg_match('/rows\[(\d+)\]\[selected\]/', $html, $match) === 1, 'Pinboard review form');

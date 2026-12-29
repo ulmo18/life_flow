@@ -13,7 +13,7 @@ This document describes the intended roles of the main LifeFlow menus before fea
 
 The dashboard captures quick notes into Pinboard for later classification. Personal anniversaries appear above the Schedule timetable. See [the feature notes and future all-day item design](design/pinboard-all-day-anniversaries.md).
 
-The dashboard presents Plan, Actual, and Retrospect in that order. Schedule shows a primary action for the selected view and links to the review for the same date. A To-do without a placement can open Schedule with that item selected. The Plan drawer can open the previous day's published Try and use a selected line to prefill a new To-do. The daily Retrospect opens on Schedule and explains how the plan completion rate is calculated.
+The dashboard shows today’s routine and To-do list in time order and offers a quick completion action, one current or upcoming schedule link, and the latest published review. A To-do without a placement can open Schedule with that item selected. The Plan drawer can open the previous day's published Try and use a selected line to prefill a new To-do. The daily Retrospect opens on Schedule and explains how the plan completion rate is calculated.
 
 Read this file before changing menu behavior, menu navigation, calendar presentation of plan/routine data, or retrospective reporting flows.
 
@@ -166,19 +166,21 @@ Read this file before changing menu behavior, menu navigation, calendar presenta
 
 ## To-do
 
+Upcoming and Someday rows open details and support moving a regular To-do to today without moving its Plans. The daily Retrospect highlights open Someday items and open carryovers at least three days old.
+
 - To-do is a date-navigable view over `daily_plan_items`; it is not a second persistence model and does not introduce a separate `todos` table. To-do state can change on any date; other editing remains today-only.
 - The recurring To-do tab offers searchable enabled reusable templates. `사용하기` creates an independent time-unspecified To-do using the template's title, importance, and eligible Goal; management remains in Plan.
 - Timed and time-unspecified items remain in the same table. Both time indexes are populated for a timed item and both are null for a time-unspecified item.
 - Actual linking records execution independently of To-do completion. Users select the To-do's state, including completion without a link; Calendar displays that state for its linked plans. Actual ranges are shown under the associated plan in the To-do tree.
 - The To-do list defaults to importance, status, then type. Routine/schedule order compares type, status, then importance. Status changes reapply the selected ordering.
 - The Completed group remains visible with an encouraging empty message when its count is zero.
-- To-do uses compact divider rows rather than one card per item. Group placement, subdued text, and strike-through already communicate completion, so rows do not repeat a `완료됨` label.
+- To-do uses a selected-day agenda with time, title and status columns, followed by upcoming date groups and an undated group. Its inline add action opens the common sheet with date choices and optional multiple Plan ranges. See `todo-feature-implementation.md`.
 - General editing lives in an accessible vertical-more popover; the list no longer displays separate `시간 설정` or `완료` buttons.
 - Actual-event Plan linking and Routine selection use compact selection views within the existing sheet shell instead of stacking another sheet. Plan choices provide recommended/all filters, while Routine choices show only incomplete routines in creation order; reminder time does not affect this ordering.
 - To-do edit keeps time controls hidden and disabled for `시간 미정`. Goal selection uses an inline summary row and internally scrolling radio list matching Calendar's connection pattern: unlinked shows `연결하기 ›`, while a saved selection shows its Goal name.
 - To-do edits title, importance, Goal, and optional planned time in one bottom sheet. Time setting uses a two-button radio choice and reveals start/end controls only for a timed item. Linked items require an explicit Plan-only, synchronize, or detach choice, with Plan-only as the default.
 - Completing a timed item proposes its planned range. If that range is free, an Actual event is created and linked immediately.
-- Completing a time-unspecified item, or a timed item whose proposed range overlaps an Actual event, opens a time-selection sheet. Completion succeeds only after a valid non-overlapping Actual event is created.
+- One To-do may own several Plans, and each Plan may link to several Actuals. Plans own their states. Completing from Dashboard copies or reconnects Actuals at the Plan ranges, and a conflict rolls back the operation. Untimed completion changes the To-do state only. See `todo-feature-implementation.md`.
 - See `docs/todo-feature-implementation.md` for routes and interaction details.
 
 ## Execution Energy
