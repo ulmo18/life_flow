@@ -13,13 +13,29 @@ $isRecurringTab = ($activeTab ?? 'items') === 'recurring';
 $goalFlag = '<svg class="todo-goal-flag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4m0 1c5-3 9 3 14 0v10c-5 3-9-3-14 0"/></svg>';
 $renderTodoItems = static function (array $items) use ($isToday, $isFuture, $canEdit, $planStatuses, $statusSymbols, $statusSupported, $goalFlag, $csrfToken, $reminderMinuteOptions, $notificationSettings, $todo): void {
     foreach ($items as $item):
-        $showTimeColumn = $item['firstStart'] !== null || $item['carryoverDate'] !== null;
+        $canDrag = ($isToday || $isFuture) && empty($item['isRoutine']) && empty($item['sourceUnavailable']);
+        $plans = $item['planBlocks'];
+        $planCount = count($plans);
+        $canPlace = ($canEdit || (!empty($item['isRoutine']) && $isFuture))
+            && empty($item['sourceUnavailable']) && $item['firstStart'] === null && !$item['isCompleted'] && $item['todoStatus'] !== 'cancelled';
+        $planSummary = match ($planCount) {
+            0 => '계획 없음',
+            1 => ($item['planProgress'] !== '' ? '' : '계획 1개 · ') . $plans[0]['timeRange'],
+            default => ($item['planProgress'] !== '' ? '' : '계획 ' . $planCount . '개 · ')
+                . implode(' · ', array_map(static fn(array $plan): string => explode('–', $plan['timeRange'], 2)[0], array_slice($plans, 0, 3)))
+                . ($planCount > 3 ? ' 외 ' . ($planCount - 3) : ''),
+        };
         ?>
-        <tr class="todo-item <?= !empty($item['isLongDuration']) ? 'is-long-duration' : '' ?>" data-todo-item="<?= e((string) $item['id']) ?>" data-sort-importance="<?= e((string) $item['importance']) ?>" data-sort-time="<?= e((string) $item['firstStart']) ?>" data-item-state="<?= e($item['todoStatus']) ?>">
-            <?php if ($showTimeColumn): ?><td class="todo-agenda-time"><?php if ($item['carryoverDate'] !== null && $item['firstStart'] === null): ?><span aria-label="이전 날짜에서 이월">↪ <?= e((new DateTimeImmutable($item['carryoverDate']))->format('n.j')) ?></span><?php else: ?><?= e($item['firstTime']) ?><?php endif; ?></td><?php endif; ?>
-            <td<?= $showTimeColumn ? '' : ' colspan="2"' ?>><div class="todo-agenda-item-content"><div class="todo-item-copy">
+        <li class="todo-item todo-row" data-todo-item="<?= e((string) $item['id']) ?>" data-sort-importance="<?= e($item['importance']) ?>" data-sort-time="<?= e((string) $item['firstStart']) ?>" data-item-state="<?= e($item['todoStatus']) ?>" <?= $canDrag ? 'data-todo-drag-date="' . e($todo['date']) . '"' : '' ?>>
+            <div class="todo-timecol">
+                <div><span class="todo-badge" aria-label="중요도 <?= e($item['importance']) ?>"><?= e($item['importance']) ?></span>
+                    <?php if ($canPlace): ?><a class="todo-agenda-time" aria-label="<?= e($item['title']) ?> 시간 정하기" href="/calendar?date=<?= e($todo['date']) ?>&amp;mode=plan&amp;place_item=<?= (int) $item['id'] ?>">미정</a>
+                    <?php else: ?><span class="todo-agenda-time"><?= $item['firstStart'] === null ? '미정' : e($item['firstTime']) ?></span><?php endif; ?>
+                </div>
+                <?php if ($item['carryoverDate'] !== null): ?><small aria-label="이전 날짜에서 이월">↪ <?= e((new DateTimeImmutable($item['carryoverDate']))->format('n.j')) ?></small><?php endif; ?>
+            </div>
+            <div class="todo-item-copy">
                 <div class="todo-item-title">
-                    <span class="todo-importance" aria-label="중요도 <?= e((string) $item['importance']) ?>"><?= e((string) $item['importance']) ?></span>
                     <?php if (!empty($item['routineId'])): ?>
                     <button type="button" class="todo-title-button" data-todo-edit-open data-is-routine="1" data-routine-id="<?= (int) $item['routineId'] ?>" data-item-id="<?= (int) $item['id'] ?>" data-title="<?= e($item['title']) ?>" data-goal-id="<?= e((string) $item['goalId']) ?>" data-importance="<?= e($item['importance']) ?>"><span class="todo-title-content"><span class="todo-title-text <?= !empty($item['isLongDuration']) ? 'duration-highlight' : '' ?>"><?= e($item['title']) ?></span><small class="todo-agenda-routine"><?= lfIcon('routine') ?>루틴</small></span></button>
                     <?php elseif (empty($item['sourceUnavailable'])): ?>
@@ -27,23 +43,21 @@ $renderTodoItems = static function (array $items) use ($isToday, $isFuture, $can
                     <?php else: ?><strong class="todo-title-content"><span class="todo-title-text <?= !empty($item['isLongDuration']) ? 'duration-highlight' : '' ?>"><?= e((string) $item['title']) ?></span></strong><?php endif; ?>
                     <?php if (!empty($item['isLongDuration'])): ?><span class="sr-only">1시간 이상 계획</span><?php endif; ?>
                 </div>
-                <?php if ($item['goalTitle'] !== null || $item['placeName'] !== null): ?><small class="todo-agenda-meta"><?php if ($item['goalTitle'] !== null): ?><?= $goalFlag ?> <?= e($item['goalTitle']) ?><?php endif; ?><?= $item['goalTitle'] !== null && $item['placeName'] !== null ? ' · ' : '' ?><?php if ($item['placeName'] !== null): ?><?= lfIcon('location') ?> <?= e($item['placeName']) ?><?php endif; ?></small><?php endif; ?>
-                <?php if (count($item['planBlocks']) > 1): ?>
-                    <details class="todo-agenda-plans ui-disclosure"><summary>계획 <?= count($item['planBlocks']) ?>개</summary>
-                        <ul><?php foreach ($item['planBlocks'] as $block): ?><li><span class="<?= $block['minutes'] >= 60 ? 'duration-highlight' : '' ?>"><?= e($block['timeRange'] . ' · ' . $block['title']) ?></span><?php $compactPlanStatus = true; require __DIR__ . '/_plan-status.php'; ?><small class="todo-agenda-plan-minutes"><?= (int) $block['minutes'] ?>분</small></li><?php endforeach; ?></ul>
-                    </details>
-                <?php endif; ?>
-                <?php if (!empty($item['sourceUnavailable'])): ?><small>원본을 사용할 수 없는 계획 기록</small><?php endif; ?>
-                <?php if (!empty($item['routineProgress'])): $progress = $item['routineProgress']; ?>
-                    <small><?= $progress['done'] >= 60 ? '습관' : '루틴' ?> · <?= (int) $progress['round'] ?>회차<?= $progress['total'] === null ? '' : ' / ' . (int) $progress['total'] . '회' ?> · 누적 완료 <?= (int) $progress['done'] ?>일</small>
+                <?php if (!empty($item['sourceUnavailable'])): ?><small class="todo-row-meta">원본을 사용할 수 없는 계획 기록</small>
+                <?php else: ?>
+                    <?php if ($planCount > 1): ?><details class="todo-agenda-plans ui-disclosure"><summary><?php endif; ?>
+                    <?php if (!empty($item['routineProgress'])): $progress = $item['routineProgress']; ?>
+                        <small class="todo-row-meta"><?= $progress['done'] >= 60 ? '습관' : '루틴' ?> · <?= (int) $progress['round'] ?>회차<?= $progress['total'] === null ? '' : ' / ' . (int) $progress['total'] . '회' ?> · 누적 완료 <?= (int) $progress['done'] ?>일</small>
+                    <?php else: ?>
+                        <small class="todo-row-meta"><?php if ($item['planProgress'] !== ''): ?><b><?= e($item['planProgress']) ?></b> <?php endif; ?><?= e($planSummary) ?></small>
+                    <?php endif; ?>
+                    <?php if ($planCount > 1): ?></summary>
+                        <ul><?php foreach ($plans as $block): ?><li><span><?= e($block['timeRange']) ?></span><?php $compactPlanStatus = true; require __DIR__ . '/_plan-status.php'; ?></li><?php endforeach; ?></ul>
+                    </details><?php endif; ?>
                 <?php endif; ?>
             </div>
-            <?php if (($isToday || $isFuture) && empty($item['isRoutine']) && empty($item['sourceUnavailable'])): ?>
-                <button type="button" class="todo-agenda-grip todo-table-grip" data-todo-agenda-grip data-agenda-source="<?= e($todo['date']) ?>" aria-label="<?= e($item['title']) ?> 날짜 이동"><span aria-hidden="true">⠿</span></button>
-            <?php endif; ?>
-            <?php if (($canEdit || (!empty($item['isRoutine']) && $todo['date'] >= date('Y-m-d'))) && empty($item['sourceUnavailable']) && $item['firstStart'] === null && !$item['isCompleted'] && $item['todoStatus'] !== 'cancelled'): ?><a class="todo-agenda-place" aria-label="<?= e($item['title']) ?> 시간 정하기" title="시간 정하기" href="/calendar?date=<?= e($todo['date']) ?>&amp;mode=plan&amp;place_item=<?= (int) $item['id'] ?>"><span><?= lfIcon('clock') ?></span></a><?php endif; ?>
-            </div></td>
-            <td class="todo-status-cell"><?php if ($item['planProgress'] !== ''): ?><small class="todo-plan-progress"><?= e($item['planProgress']) ?></small><?php endif; ?><button type="button" class="todo-block-status" data-todo-block-status data-item-id="<?= e((string) $item['id']) ?>" data-status-editable="<?= $statusSupported && empty($item['sourceUnavailable']) && (empty($item['isRoutine']) || $todo['date'] === date('Y-m-d')) ? '1' : '0' ?>" data-is-routine="<?= !empty($item['isRoutine']) ? '1' : '0' ?>" data-saved-status="<?= e($item['todoStatus']) ?>" data-block-title="<?= e($item['title']) ?>" data-block-time="" aria-label="<?= e($item['title']) ?> 상태: <?= e($planStatuses[$item['todoStatus']] ?? '미정') ?>, 상태와 연결 기록 보기"><span data-todo-status-symbol aria-hidden="true"><?= e($statusSymbols[$item['todoStatus']] ?? '—') ?></span></button>
+            <div class="todo-row-actions">
+                <button type="button" class="todo-block-status" data-todo-block-status data-item-id="<?= e((string) $item['id']) ?>" data-status-editable="<?= $statusSupported && empty($item['sourceUnavailable']) && (empty($item['isRoutine']) || $todo['date'] === date('Y-m-d')) ? '1' : '0' ?>" data-is-routine="<?= !empty($item['isRoutine']) ? '1' : '0' ?>" data-saved-status="<?= e($item['todoStatus']) ?>" data-block-title="<?= e($item['title']) ?>" data-block-time="" aria-label="<?= e($item['title']) ?> 상태: <?= e($planStatuses[$item['todoStatus']] ?? '미정') ?>, 상태와 연결 기록 보기"><span data-todo-status-symbol aria-hidden="true"><?= e($statusSymbols[$item['todoStatus']] ?? '—') ?></span></button>
                 <?php
                 $linkedActuals = $item['unassignedActuals'];
                 foreach ($item['planBlocks'] as $recordBlock) {
@@ -79,16 +93,15 @@ $renderTodoItems = static function (array $items) use ($isToday, $isFuture, $can
                     <small><?= e(t('todo.goal', ['goal' => $item['goalTitle']])) ?></small>
                 <?php endif; ?>
                 </template>
-            </td>
-        </tr>
+            </div>
+        </li>
     <?php endforeach;
 };
 ?>
 
 <main class="page todo-page" data-todo-page data-message-fallback="<?= e(t('todo.invalid')) ?>">
     <?php if ($agendaMoveToast !== null): ?><span hidden data-todo-move-toast="<?= e($agendaMoveToast['message']) ?>" data-undo-token="<?= e($agendaMoveToast['token']) ?>"></span><?php endif; ?>
-    <span class="todo-drop-feedback" data-todo-drop-feedback role="status" hidden></span>
-    <input type="date" hidden data-todo-drop-date min="<?= e((new DateTimeImmutable($todayDate))->modify('+1 day')->format('Y-m-d')) ?>" max="9999-12-30">
+    <span class="todo-drop-feedback" data-todo-drop-feedback role="status"></span>
     <div class="ui-menu-context todo-agenda-context">
     <?php $dailyDateContext = ['title' => t('todo.title'), 'path' => '/todo', 'date' => $todo['date'], 'prevDate' => $prevDate, 'nextDate' => $nextDate, 'todayDate' => $todayDate, 'isToday' => $isToday, 'inputId' => 'todoDate']; require __DIR__ . '/../../components/daily-date-navigation.php'; ?>
 
@@ -108,14 +121,17 @@ $renderTodoItems = static function (array $items) use ($isToday, $isFuture, $can
         <?php endif; ?>
         <header class="todo-group-heading" <?= $isToday ? 'data-todo-drop="today"' : '' ?>><h2><?= $isToday ? '오늘' : e((new DateTimeImmutable($todo['date']))->format('n월 j일')) ?> <small><?= $todo['agendaCount'] ?></small></h2><span><?= $todo['progressCount'] ?> 진행 · <?= $todo['agendaCompletedCount'] ?> 완료</span></header>
         <?php if (!$isToday): ?><a class="btn btn-ghost todo-today-shortcut" data-todo-drop="today" href="/todo?date=<?= e($todayDate) ?>">오늘</a><?php endif; ?>
-        <div class="todo-sort" role="group" aria-label="할 일 정렬">
-            <button type="button" data-todo-sort="time" aria-pressed="true">시간순</button>
-            <button type="button" data-todo-sort="importance" aria-pressed="false">중요도순</button>
-            <button type="button" data-todo-sort="type" aria-pressed="false">루틴/일정순</button>
-        </div>
+        <details class="todo-sort" data-todo-sort-menu>
+            <summary class="todo-sort-trigger" aria-label="할 일 정렬"><span data-todo-sort-label>시간순</span><span aria-hidden="true">▾</span></summary>
+            <div class="todo-sort-options" role="group" aria-label="할 일 정렬 기준">
+                <button type="button" data-todo-sort="time" aria-pressed="true">시간순</button>
+                <button type="button" data-todo-sort="importance" aria-pressed="false">중요도순</button>
+                <button type="button" data-todo-sort="type" aria-pressed="false">루틴·일정순</button>
+            </div>
+        </details>
         <div class="todo-table-wrap ui-list-surface" <?= $isToday ? 'data-todo-drop="today"' : ($isFuture ? 'data-todo-drop="upcoming" data-drop-date="' . e($todo['date']) . '"' : '') ?>>
         <?php if ($todo['agendaItems'] === []): ?><div class="todo-group-empty ui-list-empty"><p>등록한 할 일이 없어요.</p></div>
-        <?php else: ?><table class="todo-table ui-list-table"><caption class="sr-only">할 일 목록</caption><colgroup><col class="todo-agenda-time-col"><col><col class="todo-agenda-status-col"></colgroup><tbody data-todo-sort-list><?php $renderTodoItems($todo['agendaItems']); ?><tr data-todo-untimed-heading hidden><td colspan="3"><div class="todo-untimed-heading"><strong>시간 미정</strong><a href="/calendar?date=<?= e($todo['date']) ?>&amp;mode=plan&amp;place=1">시간 잡기</a></div></td></tr></tbody></table><?php endif; ?>
+        <?php else: ?><ul class="todo-density-list" aria-label="할 일 목록" data-todo-sort-list><?php $renderTodoItems($todo['agendaItems']); ?></ul><?php endif; ?>
         </div>
         <?php require __DIR__ . '/_agenda-sections.php'; ?>
     </section>

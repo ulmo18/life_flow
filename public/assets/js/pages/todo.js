@@ -561,12 +561,6 @@
       return a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || left.index - right.index;
     });
     ordered.forEach(({row}) => todoSortList.append(row));
-    const heading = todoSortList.querySelector('[data-todo-untimed-heading]');
-    const firstUntimed = todoSortMode === 'time' && ordered.find(({row}) => row.dataset.sortTime === '');
-    if (heading) {
-      heading.hidden = !firstUntimed;
-      if (firstUntimed) firstUntimed.row.before(heading);
-    }
   }
   todoSortButtons.forEach(button => button.addEventListener('click', () => {
     todoSortMode = button.dataset.todoSort;
@@ -764,98 +758,163 @@
     });
   }, {once: true});
 
-  const dropTargets = Array.from(page.querySelectorAll('[data-todo-drop]'));
+  const dropZones = page.querySelector('[data-todo-drag-zones]');
+  const dropTargets = Array.from(dropZones.querySelectorAll('[data-todo-drop]'));
   const dropFeedback = page.querySelector('[data-todo-drop-feedback]');
-  const dropDate = page.querySelector('[data-todo-drop-date]');
-  const dropMessages = {today: '놓으면 오늘로', someday: '놓으면 언젠가로', upcoming: '놓으면 날짜 선택'};
-  let pendingDateMove;
-  dropDate?.addEventListener('change', () => {
-    if (!pendingDateMove) return;
-    const {row, sourceDate} = pendingDateMove;
-    pendingDateMove = null;
-    if (dropDate.value && dropDate.value !== sourceDate) moveAgenda(row, 'upcoming', dropDate.value, sourceDate);
-  });
+  const todoAddAction = document.querySelector('[data-todo-add-tab="items"]');
+  const today = editForm.elements.date.dataset.today;
   let agendaDrag;
-  function agendaTarget(drag, x, y) {
-    const target = document.elementFromPoint(x, y)?.closest('[data-todo-drop]');
-    if (!target || target.dataset.dropDate === drag.sourceDate
-      || (target.dataset.todoDrop === 'someday' && drag.row.dataset.someday === '1')
-      || (target.dataset.todoDrop === 'today' && drag.sourceDate === editForm.elements.date.dataset.today)) return null;
-    return target;
-  }
+  let suppressedRow;
+
   function showAgendaTarget(drag) {
-    const target = agendaTarget(drag, drag.xNow, drag.yNow);
-    dropTargets.forEach(area => area.classList.toggle('is-todo-drop-target', area === target));
-    if (dropFeedback) {
-      const date = target?.dataset.dropDate;
-      dropFeedback.textContent = target ? (date ? '놓으면 ' + date.slice(5).replace('-', '.') + '로' : dropMessages[target.dataset.todoDrop]) : '';
-      dropFeedback.hidden = !target;
-    }
+    const target = document.elementFromPoint(drag.x, drag.y)?.closest('.todo-dropzone');
+    dropTargets.forEach(area => area.classList.toggle('is-target', area === target));
+    const message = {today: '놓으면 오늘로', someday: '놓으면 언젠가로', upcoming: '놓으면 ' + displayDay(drag.nextDate) + '로'};
+    const label = target ? message[target.dataset.todoDrop] : '';
+    if (dropFeedback.textContent !== label) dropFeedback.textContent = label;
+    const {offsetWidth, offsetHeight} = drag.preview;
+    const margin = 8;
+    const gap = 12;
+    const right = drag.x + gap;
+    const left = right + offsetWidth <= window.innerWidth - margin ? right : drag.x - gap - offsetWidth;
+    drag.preview.style.left = Math.max(margin, Math.min(left, window.innerWidth - offsetWidth - margin)) + 'px';
+    drag.preview.style.top = Math.max(margin, Math.min(drag.y - offsetHeight / 2, window.innerHeight - offsetHeight - margin)) + 'px';
   }
-  function trackAgendaDrop(event) {
-    if (!agendaDrag || event.pointerId !== agendaDrag.pointerId) return;
-    const {grip, x, y} = agendaDrag;
-    if (!agendaDrag.active && Math.hypot(event.clientX - x, event.clientY - y) < 8) return;
-    agendaDrag.active = true;
-    grip.classList.add('is-dragging');
-    page.classList.add('is-todo-agenda-dragging');
-    agendaDrag.xNow = event.clientX;
-    agendaDrag.yNow = event.clientY;
-    showAgendaTarget(agendaDrag);
-    if (!agendaDrag.frame) agendaDrag.frame = requestAnimationFrame(scrollAgendaDrag);
+
+  function displayDay(date) {
+    return date.slice(5).split('-').map(Number).join('.');
   }
+
   function scrollAgendaDrag() {
-    if (!agendaDrag?.active) return;
-    const {yNow} = agendaDrag;
-    if (yNow < 100 || yNow > window.innerHeight - 100) {
-      window.scrollBy(0, yNow < 100 ? -10 : 10);
+    if (!agendaDrag?.preview) return;
+    const {y} = agendaDrag;
+    if (y < 100 || y > window.innerHeight - 100) {
+      window.scrollBy(0, y < 100 ? -10 : 10);
       showAgendaTarget(agendaDrag);
     }
     agendaDrag.frame = requestAnimationFrame(scrollAgendaDrag);
   }
-  document.querySelectorAll('[data-todo-agenda-grip]').forEach(grip => {
-    const row = grip.closest('li, tr')?.querySelector('[data-todo-edit-open]');
-    const sourceDate = grip.dataset.agendaSource || row?.dataset.sourceDate;
-    let ignoreClick = false;
-    grip.addEventListener('pointerdown', event => {
-      if (!event.isPrimary || event.button !== 0 || movingAgenda || !row) return;
-      ignoreClick = false;
-      agendaDrag = {grip, row, sourceDate, pointerId: event.pointerId, x: event.clientX, y: event.clientY};
-      grip.setPointerCapture(event.pointerId);
-    });
-    grip.addEventListener('pointermove', trackAgendaDrop);
-    const finish = event => {
-      if (!agendaDrag || event.pointerId !== agendaDrag.pointerId) return;
-      const drag = agendaDrag;
-      agendaDrag = null;
-      if (drag.frame) cancelAnimationFrame(drag.frame);
-      grip.classList.remove('is-dragging');
-      page.classList.remove('is-todo-agenda-dragging');
-      dropTargets.forEach(target => target.classList.remove('is-todo-drop-target'));
-      if (dropFeedback) dropFeedback.hidden = true;
-      ignoreClick = drag.active;
-      if (!drag.active || event.type !== 'pointerup') return;
-      const target = agendaTarget(drag, event.clientX, event.clientY);
-      if (!target) return;
+
+  function startAgendaDrag(drag) {
+    const isSomeday = drag.row.dataset.someday === '1';
+    const date = new Date((isSomeday ? today : drag.sourceDate) + 'T00:00:00Z');
+    date.setUTCDate(date.getUTCDate() + 1);
+    drag.nextDate = date.toISOString().slice(0, 10);
+    dropTargets[0].hidden = drag.sourceDate === today;
+    dropTargets[1].hidden = drag.nextDate >= '9999-12-31';
+    dropTargets[2].hidden = isSomeday;
+    dropZones.querySelector('[data-todo-next-day]').textContent = displayDay(drag.nextDate);
+    dropZones.querySelector('[data-todo-plan-stays]').textContent = isSomeday ? '날짜를 정해요' : '계획은 ' + displayDay(drag.sourceDate) + '에 그대로 남아요';
+    dropZones.hidden = false;
+    todoAddAction?.classList.add('is-todo-dragging');
+    const preview = document.createElement('div');
+    preview.className = 'todo-drag-preview';
+    preview.textContent = drag.row.dataset.title;
+    preview.setAttribute('aria-hidden', 'true');
+    page.setPointerCapture(drag.pointerId);
+    drag.preview = preview;
+    page.append(preview);
+    drag.item.classList.remove('is-todo-holding');
+    drag.item.hidden = true;
+    navigator.vibrate?.(10);
+    showAgendaTarget(drag);
+    drag.frame = requestAnimationFrame(scrollAgendaDrag);
+  }
+
+  function finishAgendaDrag(event) {
+    const drag = agendaDrag;
+    if (!drag || (event.pointerId !== undefined && event.pointerId !== drag.pointerId)) return;
+    if (event.type === 'lostpointercapture' && event.target !== page) return;
+    agendaDrag = null;
+    clearTimeout(drag.timer);
+    drag.item.classList.remove('is-todo-holding');
+    if (event.type === 'pointerup' && drag.holdReached) {
+      suppressedRow = drag.row;
+      setTimeout(() => { if (suppressedRow === drag.row) suppressedRow = null; }, 500);
+    }
+    if (!drag.preview) return;
+    cancelAnimationFrame(drag.frame);
+    const target = event.type === 'pointerup' ? document.elementFromPoint(event.clientX, event.clientY)?.closest('.todo-dropzone') : null;
+    drag.preview.remove();
+    drag.item.hidden = false;
+    dropZones.hidden = true;
+    todoAddAction?.classList.remove('is-todo-dragging');
+    dropTargets.forEach(area => area.classList.remove('is-target'));
+    dropFeedback.textContent = '';
+    if (page.hasPointerCapture(drag.pointerId)) page.releasePointerCapture(drag.pointerId);
+    if (target) {
       const destination = target.dataset.todoDrop;
-      const date = target.dataset.dropDate;
-      if (destination !== 'upcoming' || date) moveAgenda(row, destination, date, sourceDate);
-      else if (dropDate) {
-        pendingDateMove = {row, sourceDate};
-        dropDate.value = '';
-        if (!window.LifeFlowDatePicker?.open(dropDate, grip)) {
-          pendingDateMove = null;
-          showTodoDeleteMessage('날짜 선택기를 열지 못했어요. 할 일 수정에서 날짜를 선택해 주세요.');
-        }
-      }
-    };
-    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(type => grip.addEventListener(type, finish));
-    grip.addEventListener('click', event => {
-      if (ignoreClick && event.detail !== 0) { ignoreClick = false; return; }
-      row?.click();
-    });
+      moveAgenda(drag.row, destination, destination === 'upcoming' ? drag.nextDate : null, drag.sourceDate);
+    }
+  }
+
+  page.addEventListener('pointerdown', event => {
+    if (agendaDrag?.preview && !event.isPrimary) { finishAgendaDrag({type: 'cancel'}); return; }
+    const item = event.target.closest('li.todo-row, li.todo-agenda-row');
+    if (!item || agendaDrag || !event.isPrimary || event.button !== 0 || movingAgenda || event.target.closest('a, select, summary, button:not([data-todo-edit-open])')) return;
+    const row = item.querySelector('[data-todo-edit-open]');
+    const routine = row?.dataset.isRoutine === '1';
+    if (!row || (!routine && !item.hasAttribute('data-todo-drag-date'))) return;
+    suppressedRow = null;
+    const drag = {item, row, routine, sourceDate: item.dataset.todoDragDate, pointerId: event.pointerId, x: event.clientX, y: event.clientY};
+    agendaDrag = drag;
+    item.classList.add('is-todo-holding');
+    drag.timer = setTimeout(() => {
+      if (agendaDrag !== drag) return;
+      drag.holdReached = true;
+      if (routine) {
+        item.classList.remove('is-todo-holding');
+        window.LifeFlowToast?.show('루틴은 정해진 날짜에서 옮길 수 없어요.');
+      } else startAgendaDrag(drag);
+    }, 500);
+  });
+  window.addEventListener('pointermove', event => {
+    const drag = agendaDrag;
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    if (!drag.holdReached) {
+      if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) > (event.pointerType === 'mouse' ? 18 : 12)) finishAgendaDrag(event);
+      return;
+    }
+    if (!drag.preview) return;
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+    showAgendaTarget(drag);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) window.addEventListener(type, finishAgendaDrag);
+  page.addEventListener('touchmove', event => { if (agendaDrag?.preview && event.cancelable) event.preventDefault(); }, {passive: false});
+  page.addEventListener('contextmenu', event => { if (agendaDrag?.item.contains(event.target)) event.preventDefault(); });
+  page.addEventListener('click', event => {
+    if (suppressedRow && event.detail !== 0 && (event.target === page || suppressedRow.closest('li')?.contains(event.target))) {
+      suppressedRow = null;
+      event.stopImmediatePropagation();
+      event.preventDefault();
+    }
+  }, true);
+  page.querySelectorAll('.todo-row').forEach(item => item.addEventListener('click', event => {
+    if (event.target.closest('button, a, summary, select, details')) return;
+    item.querySelector('[data-todo-edit-open]')?.click();
+  }));
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && agendaDrag) finishAgendaDrag(event);
   });
   sortTodoRows();
+  const sortMenu = page.querySelector('[data-todo-sort-menu]');
+  if (sortMenu) {
+    const trigger = sortMenu.querySelector('summary');
+    todoSortButtons.forEach(button => button.addEventListener('click', () => {
+      trigger.querySelector('[data-todo-sort-label]').textContent = button.textContent;
+      sortMenu.open = false;
+      trigger.focus();
+    }));
+    document.addEventListener('click', event => {
+      if (!sortMenu.contains(event.target)) sortMenu.open = false;
+    });
+    sortMenu.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !sortMenu.open) return;
+      sortMenu.open = false;
+      trigger.focus();
+    });
+  }
   let editLoad = 0;
   const favorite = editLayer?.querySelector('[data-todo-favorite]');
   const findStatusButton = id => [...document.querySelectorAll('[data-todo-block-status]')].find(button => button.dataset.itemId === id);

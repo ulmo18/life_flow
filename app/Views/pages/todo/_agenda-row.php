@@ -2,7 +2,7 @@
 $canMoveRow = !$row['is_routine'] && ($somedayRow || $row['calendar_date'] > $todayDate);
 $hasTime = !$somedayRow && $row['time'] !== '';
 ?>
-<li class="todo-agenda-row">
+<li class="todo-agenda-row" <?= $canMoveRow ? 'data-todo-drag-date="' . e($row['calendar_date']) . '"' : '' ?>>
     <button type="button" class="todo-agenda-row-open todo-title-button<?= $hasTime ? ' has-time' : '' ?>" data-todo-edit-open
         data-item-id="<?= (int) $row['id'] ?>" data-title="<?= e($row['title']) ?>"
         data-importance="<?= e($row['importance']) ?>" data-goal-id="<?= e((string) $row['goal_id']) ?>"
@@ -12,5 +12,4 @@ $hasTime = !$somedayRow && $row['time'] !== '';
         <?php if ($hasTime): ?><span class="todo-agenda-time"><?= e($row['time']) ?></span><?php endif; ?>
         <span class="todo-item-copy"><span class="todo-title-text"><?= e($row['title']) ?></span><?php if ($row['place_name'] !== null): ?><small class="todo-agenda-meta"><?= e($row['place_name']) ?></small><?php endif; ?></span>
     </button>
-    <?php if ($canMoveRow): ?><button type="button" class="todo-agenda-grip" data-todo-agenda-grip aria-label="<?= e($row['title']) ?> 날짜 이동"><span aria-hidden="true">⠿</span></button><?php endif; ?>
 </li>
