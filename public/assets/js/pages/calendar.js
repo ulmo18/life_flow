@@ -1643,7 +1643,7 @@
     submitPlanBlock(placement.source, start, end);
   }
 
-  function appendPlanBlock(itemId, blockId, start, end, source) {
+  function appendPlanBlock(itemId, blockId, start, end, source, reminder = null) {
     const title = source?.dataset.planTitle || '계획';
     [createPlanGroup, editPlanGroup].forEach(group => {
       if (!group || Array.from(group.querySelectorAll('[data-plan-title]')).some(input => input.value === String(blockId))) return;
@@ -1692,8 +1692,9 @@
       eventButton.dataset.planFollowsTodo = followsTodo ? '1' : '0';
       eventButton.dataset.planIsRoutine = source?.dataset.planIsRoutine || '0';
       eventButton.dataset.planTodoStatusEditable = followsTodo && source?.dataset.planRoutineReadOnly !== '1' ? '1' : '0';
-      eventButton.dataset.planReminderEnabled = '0';
-      eventButton.dataset.planReminderMinutes = '5';
+      eventButton.dataset.planReminderEnabled = reminder?.enabled ? '1' : '0';
+      eventButton.dataset.planReminderMinutes = String(reminder?.minutesBefore ?? 5);
+      if (reminder?.timing) eventButton.dataset.planReminderTiming = JSON.stringify(reminder.timing);
       eventButton.dataset.planRemindersSupported = page.dataset.planRemindersSupported || '0';
       eventButton.dataset.planManualStatus = status;
       eventButton.dataset.planItemGoalId = source?.dataset.planItemGoalId || '';
@@ -1763,7 +1764,8 @@
         handle.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); });
         source.append(handle);
       }
-      appendPlanBlock(payload.itemId || itemId, payload.blockId, start, end, source);
+      appendPlanBlock(payload.itemId || itemId, payload.blockId, start, end, source, payload.reminder);
+      if (payload.notificationSyncPayload) window.LifeFlowAndroidBridge?.syncNotifications(payload.notificationSyncPayload);
       document.querySelector('[data-calendar-day-template]')?.remove();
       if (selectedPlanBlockSource === source) {
         selectedPlanBlockSource = null;

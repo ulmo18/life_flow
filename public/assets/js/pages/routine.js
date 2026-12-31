@@ -51,6 +51,7 @@
     const sheet = sheets.find(item => !item.hidden);
     sheet?.querySelector(name.startsWith('detail-') ? '[data-routine-close]' : 'input[name="name"]')?.focus();
   }
+  window.LifeFlowRoutine = {open: openSheet};
 
   function closeSheets(event) {
     if (event) {

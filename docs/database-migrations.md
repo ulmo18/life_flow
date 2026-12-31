@@ -1,5 +1,9 @@
 # Database Migrations
 
+## 할 일 시트 알림과 자주 하는 일
+
+기존 MySQL/MariaDB에는 배포 전에 `sql/migration.todo_sheet_snapshots.sql`을 적용한다. 새 설치는 기본 스키마에 포함되며 SQLite는 누락된 테이블을 생성한다. 두 테이블은 각각 할 일의 배치 전 알림과 기존 자주 하는 일 템플릿의 별표 스냅샷을 저장한다.
+
 ## Routine to-dos
 
 For routine labels in newly published Retrospects, also apply `sql/migration.retrospect_routine_schedule.mysql.sql` once after backup and before publishing with the updated app. SQLite bootstrap adds the same snapshot column. Existing published records keep their original classification.

@@ -155,14 +155,24 @@ $originalBlock = (int) $originalPlans[0]['id'];
 $futureActual = $calendar->createActualFromDailyPlanBlock($owner, $futureDate, $originalBlock, 36, 42);
 $move = ['daily_plan_item_id' => $agendaId, 'source_date' => $futureDate, 'destination' => 'today'];
 check(!$todos->moveAgenda($other, $move)['ok'], 'Moving requires ownership');
-check($todos->moveAgenda($owner, $move)['ok'] && !$todos->moveAgenda($owner, $move)['ok'], 'Move succeeds once even if the original request is retried');
+$moveReceipt = null;
+check($todos->moveAgenda($owner, $move, $moveReceipt)['ok'] && !$todos->moveAgenda($owner, $move)['ok'], 'Move succeeds once even if the original request is retried');
 check($calendar->getTodoFollowup($owner, $agendaId)['calendar_date'] === $today && $calendar->getDailyPlanBlocks($owner, $agendaId) === [], 'Today keeps the same untimed Todo ID');
 $futureDayId = (int) $calendar->findDay($owner, $futureDate)['id'];
 check(in_array($originalBlock, array_map('intval', array_column($calendar->getDailyPlanBlocksForDay($owner, $futureDayId), 'daily_plan_block_id')), true), 'Original plan is still present on its date');
 check($futureActual !== null && (int) $calendar->getActualEvents($owner, $futureDayId)[0]['daily_plan_block_id'] === $originalBlock, 'Original Actual link is preserved');
+check(!$todos->undoAgendaMove($other, $moveReceipt) && $todos->undoAgendaMove($owner, $moveReceipt)
+    && !$todos->undoAgendaMove($owner, $moveReceipt), 'Undo is scoped to the owner and can be used once');
+check($calendar->getTodoFollowup($owner, $agendaId)['calendar_date'] === $futureDate
+    && (int) $calendar->getDailyPlanBlocks($owner, $agendaId)[0]['id'] === $originalBlock
+    && (int) $calendar->getActualEvents($owner, $futureDayId)[0]['daily_plan_block_id'] === $originalBlock, 'Undo restores original plan and Actual links');
 $somedayId = $someday['item']['id'];
 check($todos->moveAgenda($owner, ['daily_plan_item_id' => $somedayId, 'source_date' => $futureDate, 'destination' => 'someday'])['ok'], 'Clearing the upcoming date returns it to Someday');
 check(array_column($todos->getReviewAgenda($owner, $today)['someday'], 'id') == [$somedayId], 'Open Someday items are included in review');
+$undated = App\Models\CalendarRepository::SOMEDAY_DATE;
+check($todos->moveAgenda($owner, ['daily_plan_item_id' => $somedayId, 'source_date' => $undated, 'destination' => 'today'])['ok']
+    && $todos->moveAgenda($owner, ['daily_plan_item_id' => $somedayId, 'source_date' => $today, 'destination' => 'upcoming', 'target_date' => $futureDate])['ok']
+    && $todos->moveAgenda($owner, ['daily_plan_item_id' => $somedayId, 'source_date' => $futureDate, 'destination' => 'someday'])['ok'], 'Undated, today and future destinations can be changed');
 $oldDate = date('Y-m-d', strtotime('-3 days'));
 $carryId = $calendar->createDailyPlanItem($owner, $oldDate, 'Three-day carryover', 'A', null, null, null, null);
 foreach ([-2, -1, 0] as $offset) {
@@ -172,4 +182,29 @@ foreach ([-2, -1, 0] as $offset) {
     $carryId = (int) $candidates[$carryId];
 }
 check(in_array($carryId, array_column($todos->getReviewAgenda($owner, $today)['carried'], 'id'), true), 'Three-day carryover is included in daily review');
+$favoriteSource = $todos->create($owner, ['title' => 'Snapshot source', 'date' => $today, 'agenda_form' => '1',
+    'plan_reminder' => '10', 'plan_start' => ['65'], 'plan_end' => ['68'],
+    'location_json' => '{"name":"Library","address":"Main Street","lat":37.5,"lng":127}']);
+check($favoriteSource['ok'], 'Sheet saves an untimed task with a pending reminder');
+$favoriteId = $favoriteSource['item']['id'];
+check($calendar->getDailyPlanBlocks($owner, $favoriteId) === [], 'Sheet never creates a plan');
+check(!$todos->saveFavorite($other, ['daily_plan_item_id' => $favoriteId])['ok'], 'Another account cannot snapshot');
+check($todos->saveFavorite($owner, ['daily_plan_item_id' => $favoriteId])['ok'], 'Snapshot saves');
+$duplicate = $todos->saveFavorite($owner, ['daily_plan_item_id' => $favoriteId]);
+check(!$duplicate['ok'] && isset($duplicate['replaceId']), 'Duplicate requires confirmation');
+$draftSnapshot = $todos->saveFavorite($owner, ['daily_plan_item_id' => $favoriteId, 'title' => 'Draft snapshot', 'importance' => 'A']);
+check($draftSnapshot['ok'] && $calendar->getTodoFollowup($owner, $favoriteId)['title'] === 'Snapshot source', 'Current sheet values can be snapshotted without editing the original');
+check($todos->updateToday($owner, ['daily_plan_item_id' => $favoriteId, 'title' => 'Changed source', 'sheet_edit' => '1',
+    'date' => $today, 'plan_reminder' => '30', 'location_json' => 'null'])['ok'], 'Editing source is independent');
+$copied = $todos->create($owner, ['plan_block_template_id' => $duplicate['replaceId'], 'date' => $laterDate]);
+check($copied['ok'] && $copied['item']['title'] === 'Snapshot source' && $copied['date'] === $laterDate, 'Snapshot copies to viewed date');
+$copyId = $copied['item']['id'];
+check((new App\Models\LocationRepository())->find($owner, 'todo', $copyId)['name'] === 'Library', 'Snapshot preserves location');
+check($calendar->getDailyPlanBlocks($owner, $copyId) === [], 'Snapshot copy has no plan');
+$placement = $calendar->createDailyPlanBlock($owner, $copyId, 96, 102);
+check($placement !== null && (int) $calendar->getPlanBlockReminder($owner, $placement)['reminder_minutes_before'] === 10, 'Reminder attaches on placement');
+check($todos->updateToday($owner, ['daily_plan_item_id' => $favoriteId, 'title' => 'Changed source', 'sheet_edit' => '1',
+    'date' => $today, 'is_routine' => '1'])['ok'], 'Converting to a routine preserves source identity');
+check(!$todos->saveFavorite($owner, ['daily_plan_item_id' => $favoriteId])['ok']
+    && !in_array($duplicate['replaceId'], array_map('intval', array_column((new App\Models\PlanBlockTemplateRepository())->listForUser($owner), 'id')), true), 'Routine cannot retain a snapshot');
 echo "PASS dashboard list, review, ownership, time order, completion and rollback\n";

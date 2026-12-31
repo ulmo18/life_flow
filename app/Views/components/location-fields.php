@@ -1,6 +1,6 @@
 <?php $isLocationReadOnly = !empty($locationReadonly); ?>
 <details class="location-fields ui-disclosure" data-location-fields <?= $isLocationReadOnly ? 'data-location-readonly' : '' ?> data-map-key="<?= e((string) ($kakaoMapKey ?? '')) ?>">
-    <summary><span>위치</span><span data-location-summary>등록 안 함</span></summary>
+    <summary><span<?= !empty($locationWithIcon) ? ' class="todo-sheet-field-label"' : '' ?>><?php if (!empty($locationWithIcon)): ?><span class="todo-sheet-field-icon"><?= lfIcon('location') ?></span><?php endif; ?>위치</span><span data-location-summary>등록 안 함</span></summary>
     <input type="hidden" name="location_json" value="" data-location-value <?= $isLocationReadOnly ? 'disabled' : '' ?>>
     <div class="location-search" data-location-search <?= $isLocationReadOnly ? 'hidden' : '' ?>>
         <label class="sr-only" for="<?= e($locationPrefix) ?>Query">주소 또는 장소명</label>

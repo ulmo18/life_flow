@@ -196,6 +196,8 @@ Read this file before changing calendar, toast, dashboard entry, or calendar dat
 ## Notifications
 - Calendar contributes only future selected-Plan reminders for the currently viewed date. Each reminder is scheduled five minutes before its Plan block starts in the user's configured IANA time zone.
 - Opening Calendar synchronizes a date-scoped replacement payload; it must never display notifications immediately.
+- An alarm selected in the To-do sheet is held until a Plan block is placed. Successful placement applies the saved lead time to the block and returns the Android synchronization payload.
+- The To-do add sheet opens Calendar placement only through ‘저장하고 일정에 배치’. The separate ‘저장’ action returns to the To-do list.
 - Settings owns whether Calendar selected-plan reminders are enabled.
 - Calendar must not own global notification preferences; see `docs/notification-feature-implementation.md`.
 

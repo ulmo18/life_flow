@@ -59,6 +59,7 @@ final class TodoController
             'reminderMinuteOptions' => NotificationService::PLAN_LEAD_MINUTES,
             'notificationSettings' => (new NotificationService())->settings($this->userId()),
             'flashSuccess' => $_SESSION['flash_success'] ?? null,
+            'agendaMoveToast' => $this->agendaMoveToast(),
             'errors' => $_SESSION['errors'] ?? [],
             'kakaoMapKey' => (string) (getenv('KAKAO_MAP_JS_KEY') ?: ''),
             'pageStyles' => [
@@ -103,7 +104,7 @@ final class TodoController
 
     public function store(): void
     {
-        $returnPath = $this->returnPath($_POST['return_to'] ?? null, $_POST['date'] ?? null);
+        $returnPath = $this->returnPath($_POST['return_to'] ?? null, $_POST['view_date'] ?? ($_POST['date'] ?? null));
         if (!Csrf::verify($_POST['_csrf_token'] ?? null)) {
             if ($this->isJsonRequest()) {
                 $this->respond(['ok' => false, 'message' => t('todo.invalid')], 403);
@@ -121,6 +122,10 @@ final class TodoController
             $_SESSION['flash_success'] = $result['message'];
             if (empty($_POST['return_to']) && isset($result['date'])) {
                 $returnPath = $this->returnPath(null, $result['date']);
+                if (($_POST['agenda_form'] ?? '') === '1' && ($_POST['after_save'] ?? '') === 'place') {
+                    $returnPath = '/calendar?mode=plan&place=1&date=' . rawurlencode($result['date']);
+                    if (!empty($result['item']['id'])) $returnPath .= '&place_item=' . (int) $result['item']['id'];
+                }
             }
         } else {
             $_SESSION['errors'] = ['general' => $result['message']];
@@ -142,6 +147,10 @@ final class TodoController
             $_SESSION['flash_success'] = $result['message'];
         } else {
             $_SESSION['errors'] = ['general' => $result['message']];
+        }
+        if ($this->isJsonRequest()) {
+            if (!$result['ok']) unset($_SESSION['errors']);
+            $this->respond($result, $result['ok'] ? 200 : 422);
         }
 
         header('Location: ' . $this->returnPath(null, $result['date'] ?? ($_POST['view_date'] ?? null)));
@@ -192,9 +201,51 @@ final class TodoController
         if (!Csrf::verify($_POST['_csrf_token'] ?? null)) {
             $this->respond(['ok' => false, 'message' => '요청이 만료되었습니다.'], 403);
         }
-        $result = $this->todoService->moveAgenda($this->userId(), $_POST);
-        if ($result['ok']) $_SESSION['flash_success'] = $result['message'];
+        $receipt = null;
+        $result = $this->todoService->moveAgenda($this->userId(), $_POST, $receipt);
+        if ($result['ok']) {
+            $token = bin2hex(random_bytes(16));
+            $_SESSION['todo_agenda_move'] = ['token' => $token, 'user' => $this->userId(), 'receipt' => $receipt,
+                'message' => $result['message'], 'expires' => time() + 10];
+            $result['undoToken'] = $token;
+        }
         $this->respond($result, $result['ok'] ? 200 : 422);
+    }
+
+    private function agendaMoveToast(): ?array
+    {
+        $move = $_SESSION['todo_agenda_move'] ?? null;
+        if ($move === null || $move['user'] !== $this->userId() || $move['expires'] <= time()
+            || ($_GET['moved'] ?? null) !== $move['token']) return null;
+        return ['token' => $move['token'], 'message' => $move['message']];
+    }
+
+    public function undoAgendaMove(): void
+    {
+        if (!Csrf::verify($_POST['_csrf_token'] ?? null)) $this->respond(['ok' => false], 403);
+        $move = $_SESSION['todo_agenda_move'] ?? null;
+        $ok = $move !== null && $move['user'] === $this->userId() && $move['expires'] > time()
+            && ($_POST['undo_token'] ?? null) === $move['token']
+            && $this->todoService->undoAgendaMove($this->userId(), $move['receipt']);
+        if ($ok) {
+            unset($_SESSION['todo_agenda_move']);
+            $_SESSION['flash_success'] = '할 일 이동을 되돌렸어요.';
+        }
+        $this->respond(['ok' => $ok, 'message' => '이동을 되돌릴 수 없어요.'], $ok ? 200 : 422);
+    }
+
+    public function favorite(): void
+    {
+        if (!Csrf::verify($_POST['_csrf_token'] ?? null)) $this->respond(['ok' => false], 403);
+        $result = $this->todoService->saveFavorite($this->userId(), $_POST);
+        $this->respond($result, $result['ok'] ? 200 : (isset($result['replaceId']) ? 409 : 422));
+    }
+
+    public function sheetSettings(): void
+    {
+        $id = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT);
+        $result = $this->todoService->sheetSettings($this->userId(), (int) $id);
+        $this->respond($result, $result['ok'] ? 200 : 404);
     }
 
     public function delete(): void

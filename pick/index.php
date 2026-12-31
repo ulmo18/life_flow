@@ -282,14 +282,11 @@ if (strpos($path, "\0") !== false || strpos($path, '\\') !== false || strpos($pa
 if (preg_match('~(^|/)\.\.(/|$)~', $path)) {
     pick_not_found($config, $published);
 }
-if ($path !== '/pick' && trim($path, '/pick/') === 0) {
-    $path = substr($path, 5);
-}
 
 $path = '/' . trim($path, '/');
-if (strpos($path, '/index.php') === 0) {
-    $rest = substr($path, strlen('/index.php'));
-    $path = ($rest === '' || $rest === false) ? '/' : '/' . ltrim($rest, '/');
+if ($path === '/pick' || strpos($path, '/pick/') === 0) {
+    $path = substr($path, 5);
+    $path = ($path === '' || $path === false) ? '/' : '/' . ltrim($path, '/');
 }
 
 // 검색어 정리

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const source = fs.readFileSync('public/assets/js/pages/todo.js', 'utf8');
 const start = source.indexOf("  const todoDeleteButton = document.querySelector('[data-todo-delete]');");
-const end = source.indexOf('  function setEditGoal(', start);
+const end = source.indexOf('  const createTabs', start);
 assert.ok(start >= 0 && end > start);
 let clock = 0;
 let timerId = 0;

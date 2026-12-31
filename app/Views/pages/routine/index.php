@@ -40,6 +40,7 @@ $today = date('Y-m-d');
                                 <strong><?= e((string) $routine['name']) ?></strong>
                                 <span class="routine-status-badge"><?= e((string) $routine['statusLabel']) ?></span>
                             </div>
+                            <button type="button" class="btn btn-ghost routine-card-manage" data-routine-open="edit-<?= e((string) $routineId) ?>">루틴 관리</button>
                             <?php if (!empty($routine['goalTitle'])): ?>
                                 <span class="routine-goal-label" title="<?= e((string) $routine['goalTitle']) ?>"><span>목표 · <?= e((string) $routine['goalTitle']) ?></span></span>
                             <?php endif; ?>
@@ -94,9 +95,6 @@ $today = date('Y-m-d');
                             <?php endforeach; ?>
                         </div>
 
-                        <div class="routine-card-actions">
-                            <button type="button" class="btn btn-ghost" data-routine-open="edit-<?= e((string) $routineId) ?>">루틴 관리</button>
-                        </div>
                     </li>
                 <?php endforeach; ?>
             </ul>

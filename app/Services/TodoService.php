@@ -9,6 +9,63 @@ use App\Models\RoutineTodoRepository;
 
 final class TodoService
 {
+    private function validReminder(mixed $value): int|false|null
+    {
+        if ($value === '' || $value === null) return null;
+        $lead = filter_var($value, FILTER_VALIDATE_INT);
+        return in_array($lead, NotificationService::PLAN_LEAD_MINUTES, true) ? $lead : false;
+    }
+
+    public function saveFavorite(int $userId, array $input): array
+    {
+        $id = filter_var($input['daily_plan_item_id'] ?? null, FILTER_VALIDATE_INT);
+        $transactions = new RoutineTodoRepository();
+        $result = $transactions->transaction(function () use ($transactions, $userId, $id, $input): ?array {
+            $transactions->lockOwner($userId);
+            $item = $id > 0 ? $this->calendarRepository->getTodoFollowup($userId, $id) : null;
+            if ($item === null || ($input['is_routine'] ?? '') === '1' || $transactions->occurrence($userId, $id) !== null) return null;
+            $storage = new \App\Models\TodoSheetRepository();
+            $location = (new \App\Models\LocationRepository())->find($userId, 'todo', $id);
+            $minutes = $storage->reminder($id);
+            if (array_key_exists('title', $input)) {
+                $validation = $this->calendarService->validateDailyPlanItemInput(array_replace($input, ['schedule_type' => 'unscheduled']));
+                if (!$validation['ok']) return ['ok' => false, 'message' => (string) reset($validation['errors'])];
+                $draft = $validation['data'];
+                $item['title'] = $draft['title'];
+                $item['importance'] = $draft['importance'];
+                $item['goal_id'] = $draft['goalId'];
+                if ($item['goal_id'] !== null && (new \App\Models\GoalRepository())->findActive($userId, $item['goal_id']) === null) return null;
+                if (array_key_exists('value', $draft['locationChange'])) $location = $draft['locationChange']['value'];
+                if (array_key_exists('plan_reminder', $input)) {
+                    $minutes = $this->validReminder($input['plan_reminder']);
+                    if ($minutes === false) return null;
+                }
+            }
+            $templates = new \App\Models\PlanBlockTemplateRepository();
+            $existing = null;
+            foreach ($templates->listForUser($userId) as $template) {
+                if (mb_strtolower($template['title']) === mb_strtolower($item['title'])) { $existing = $template; break; }
+            }
+            if ($existing !== null && (string) $existing['id'] !== ($input['replace_id'] ?? '')) {
+                return ['ok' => false, 'replaceId' => (int) $existing['id'], 'message' => '같은 이름의 자주 하는 일이 있어요.'];
+            }
+            $goal = $item['goal_id'] === null ? null : (int) $item['goal_id'];
+            $templateId = $existing === null
+                ? $templates->create($userId, $item['title'], 6, $item['importance'], $goal)
+                : (int) $existing['id'];
+            if (!$templateId || ($existing !== null && !$templates->update($userId, $templateId, $item['title'], (int) $existing['duration_index'], $item['importance'], $goal))
+                || !$templates->setEnabled($userId, $templateId, true)) return null;
+            $storage->saveSnapshot($templateId, $id, $minutes, $location);
+            return ['ok' => true, 'message' => $existing === null ? '자주 하는 일에 저장했어요.' : '자주 하는 일을 덮어썼어요.'];
+        });
+        return $result ?? ['ok' => false, 'message' => '자주 하는 일에 저장하지 못했어요.'];
+    }
+
+    public function sheetSettings(int $userId, int $id): array
+    {
+        if ($this->calendarRepository->getTodoFollowup($userId, $id) === null) return ['ok' => false];
+        return ['ok' => true, 'reminder' => (new \App\Models\TodoSheetRepository())->reminder($id)];
+    }
     private CalendarRepository $calendarRepository;
     private CalendarService $calendarService;
     private GoalService $goalService;
@@ -381,11 +438,14 @@ final class TodoService
             if ($templateId === false || $templateId <= 0) {
                 return ['ok' => false, 'message' => '사용할 수 있는 계획 블록을 찾을 수 없습니다.'];
             }
-            $result = $this->calendarRepository->useRecurringTemplate($userId, date('Y-m-d'), (int) $templateId);
+            $date = $this->normalizeDate(is_string($input['date'] ?? null) ? $input['date'] : date('Y-m-d'));
+            if ($date === CalendarRepository::SOMEDAY_DATE) return ['ok' => false, 'message' => '날짜를 확인해 주세요.'];
+            $result = $this->calendarRepository->useRecurringTemplate($userId, $date, (int) $templateId);
             if ($result === null) return ['ok' => false, 'message' => '사용할 수 있는 계획 블록을 찾을 수 없습니다.'];
             return [
                 'ok' => true,
                 'message' => '할 일을 추가했어요',
+                'date' => $date,
                 'item' => [
                     'id' => $result['itemId'],
                     'title' => (string) $result['item']['title'],
@@ -415,6 +475,9 @@ final class TodoService
         if (($input['is_routine'] ?? null) === '1') {
             if ($someday) return ['ok' => false, 'message' => '루틴에는 시작일이 필요해요.'];
             $data = $validation['data'];
+            $reminder = $this->validReminder($input['plan_reminder'] ?? null);
+            if ($reminder === false) return ['ok' => false, 'message' => '알림 설정을 확인해 주세요.'];
+            if (($input['agenda_form'] ?? '') === '1') $data['placementReminder'] = $reminder;
             $startInput = (string) ($input['routine_start_date'] ?? $data['date']);
             $data['date'] = $this->normalizeDate($startInput);
             $end = (string) ($input['routine_end_date'] ?? '');
@@ -428,12 +491,14 @@ final class TodoService
                 }
                 $data['routineRange'] = [$startSlot, $endSlot];
             }
-            return $data['date'] === $startInput && (new RoutineTodoService())->create($userId, $data, $end)
-                ? ['ok' => true, 'message' => '루틴을 추가했어요', 'date' => $data['date']]
-                : ['ok' => false, 'message' => '루틴을 추가하지 못했습니다. 이름과 시작일, 종료일(최대 365일)을 확인해 주세요.'];
+            $itemId = null;
+            $created = $data['date'] === $startInput && (new RoutineTodoService())->create($userId, $data, $end, $itemId);
+            if (!$created) return ['ok' => false, 'message' => '루틴을 추가하지 못했습니다. 이름과 시작일, 종료일(최대 365일)을 확인해 주세요.'];
+            return ['ok' => true, 'message' => '루틴을 추가했어요', 'date' => $data['date'], 'item' => $itemId === null ? null : ['id' => $itemId]];
         }
-        $starts = $input['plan_start'] ?? [];
-        $ends = $input['plan_end'] ?? [];
+        $fromSheet = ($input['agenda_form'] ?? '') === '1';
+        $starts = $fromSheet ? [] : ($input['plan_start'] ?? []);
+        $ends = $fromSheet ? [] : ($input['plan_end'] ?? []);
         if (!is_array($starts) || !is_array($ends) || count($starts) !== count($ends) || count($starts) > 144) {
             return ['ok' => false, 'message' => '계획 시간을 확인해 주세요.'];
         }
@@ -450,11 +515,11 @@ final class TodoService
         }
         usort($ranges, static fn(array $a, array $b): int => $a <=> $b);
         $lead = $input['plan_reminder'] ?? '';
-        $reminder = $lead === '' ? null : filter_var($lead, FILTER_VALIDATE_INT);
-        if ($reminder !== null && ($ranges === [] || !in_array($reminder, NotificationService::PLAN_LEAD_MINUTES, true))) {
+        $reminder = $this->validReminder($lead);
+        if ($reminder === false || (!$fromSheet && $reminder !== null && $ranges === [])) {
             return ['ok' => false, 'message' => '계획 시간과 알림 설정을 확인해 주세요.'];
         }
-        $itemId = $this->calendarRepository->createAgendaTodo($userId, $validation['data'], $ranges, $reminder);
+        $itemId = $this->calendarRepository->createAgendaTodo($userId, $validation['data'], $ranges, $reminder, $fromSheet);
         if ($itemId === null) {
             return ['ok' => false, 'message' => $ranges === [] ? '할 일을 추가하지 못했습니다.' : '겹치는 계획이 있거나 계획을 저장하지 못했어요.'];
         }
@@ -484,23 +549,38 @@ final class TodoService
                 $upcoming[$row['calendar_date']][] = $row;
             }
         }
-        return ['upcoming' => $upcoming, 'someday' => $someday, 'recent' => $this->calendarRepository->todoAgendaRows($userId, null)];
+        return ['upcoming' => $upcoming, 'someday' => $someday];
     }
 
-    public function moveAgenda(int $userId, array $input): array
+    public function moveAgenda(int $userId, array $input, ?array &$receipt = null): array
     {
         $id = filter_var($input['daily_plan_item_id'] ?? null, FILTER_VALIDATE_INT);
         $expected = $input['source_date'] ?? null;
         $today = date('Y-m-d');
         $destination = $input['destination'] ?? null;
-        $target = $destination === 'someday' ? CalendarRepository::SOMEDAY_DATE : $today;
-        if (!$id || $id < 1 || !is_string($expected) || $expected <= $today || $this->normalizeDate($expected) !== $expected
-            || !in_array($destination, ['today', 'someday'], true)
-            || !$this->calendarRepository->moveAgendaTodo($userId, $id, $expected, $target)) {
+        $target = match ($destination) {
+            'today' => $today,
+            'someday' => CalendarRepository::SOMEDAY_DATE,
+            'upcoming' => $input['target_date'] ?? null,
+            default => null,
+        };
+        if (!$id || $id < 1 || !is_string($expected) || $expected < $today || $this->normalizeDate($expected) !== $expected
+            || !is_string($target) || $this->normalizeDate($target) !== $target
+            || ($destination === 'upcoming' && ($target <= $today || $target >= CalendarRepository::SOMEDAY_DATE))
+            || !$this->calendarRepository->moveAgendaTodo($userId, $id, $expected, $target, $receipt)) {
             return ['ok' => false, 'message' => '할 일을 옮기지 못했어요. 목록을 새로 열어 확인해 주세요.'];
         }
-        $message = $target === $today ? '오늘로 옮겼어요.' : '언젠가로 옮겼어요.';
-        return ['ok' => true, 'message' => $message, 'date' => $today];
+        $label = match ($destination) {
+            'today' => '오늘로',
+            'someday' => '언젠가로',
+            default => (new \DateTimeImmutable($target))->format('n월 j일') . '로',
+        };
+        return ['ok' => true, 'message' => '‘' . $receipt['title'] . '’을(를) ' . $label . ' 옮겼어요.', 'date' => $today];
+    }
+
+    public function undoAgendaMove(int $userId, array $receipt): bool
+    {
+        return $this->calendarRepository->undoAgendaMove($userId, $receipt);
     }
 
     public function getReviewAgenda(int $userId, string $date): array
@@ -556,6 +636,7 @@ final class TodoService
             return ['ok' => false, 'message' => '수정할 할 일을 찾을 수 없습니다.'];
         }
 
+        $selectedDate = $input['date'] ?? '';
         $input['date'] = date('Y-m-d');
         $input['daily_plan_item_id'] = (int) $itemId;
         // This editor changes source details only; never accept schedule or link changes here.
@@ -572,6 +653,31 @@ final class TodoService
             return ['ok' => false, 'message' => '날짜를 확인해 주세요.'];
         }
         $data = $validation['data'];
+        if (($input['sheet_edit'] ?? '') === '1') {
+            $target = ($input['date_mode'] ?? '') === 'someday' ? CalendarRepository::SOMEDAY_DATE : $selectedDate;
+            $minutes = $this->validReminder($input['plan_reminder'] ?? null);
+            $convert = ($input['is_routine'] ?? '') === '1';
+            if (!is_string($target) || $this->normalizeDate($target) !== $target || $minutes === false
+                || ($convert && ($target < date('Y-m-d') || $target === CalendarRepository::SOMEDAY_DATE))) {
+                return ['ok' => false, 'message' => '날짜, 알림 또는 루틴 상태를 확인해 주세요.'];
+            }
+            $tx = new RoutineTodoRepository();
+            $ok = $tx->transaction(function () use ($tx, $userId, $itemId, $item, $data, $target, $minutes, $convert, $input): bool {
+                $tx->lockOwner($userId);
+                $current = $this->calendarRepository->getTodoFollowup($userId, (int) $itemId);
+                if ($current === null || $current['calendar_date'] !== $item['calendar_date'] || $tx->occurrence($userId, (int) $itemId) !== null) return false;
+                if ($convert && !in_array($current['todo_status'], ['pending','completed','cancelled'], true)) return false;
+                if (!$this->calendarRepository->updateDailyPlanItemDetails($userId, (int) $itemId, $data['title'], $data['importance'], $data['goalId'], $data['locationChange'])) return false;
+                if ($target !== $current['calendar_date'] && !$this->calendarRepository->moveAgendaTodo($userId, (int) $itemId, $current['calendar_date'], $target)) return false;
+                if (array_key_exists('plan_reminder', $input)) (new \App\Models\TodoSheetRepository())->saveReminder((int) $itemId, $minutes);
+                if (!$convert) return true;
+                return (new RoutineTodoService())->create($userId, array_replace($data, [
+                    'date' => $target, 'existingItemId' => (int) $itemId, 'existingStatus' => $current['todo_status'],
+                ]), is_string($input['routine_end_date'] ?? null) ? $input['routine_end_date'] : '');
+            });
+            return $ok === true ? ['ok' => true, 'message' => '할 일을 수정했어요.', 'date' => $target === CalendarRepository::SOMEDAY_DATE ? null : $target]
+                : ['ok' => false, 'message' => '할 일을 수정하지 못했어요.'];
+        }
         if (!$this->calendarRepository->updateDailyPlanItemDetails($userId, (int) $itemId, $data['title'], $data['importance'], $data['goalId'],
             $data['locationChange'], $newDate === '' ? null : $newDate)) {
             return ['ok' => false, 'message' => '할 일을 수정하지 못했습니다.'];

@@ -115,7 +115,10 @@ final class PlanBlockTemplateRepository
     {
         $stmt = $this->db->prepare('UPDATE plan_block_templates SET is_enabled = :enabled WHERE id = :id AND user_id = :user_id AND deleted_at IS NULL');
         $stmt->execute(['enabled' => $enabled ? 1 : 0, 'id' => $templateId, 'user_id' => $userId]);
-        return $stmt->rowCount() > 0;
+        if ($stmt->rowCount() > 0) return true;
+        $stmt = $this->db->prepare('SELECT 1 FROM plan_block_templates WHERE id = ? AND user_id = ? AND deleted_at IS NULL AND is_enabled = ?');
+        $stmt->execute([$templateId, $userId, $enabled ? 1 : 0]);
+        return $stmt->fetchColumn() !== false;
     }
 
     public function softDelete(int $userId, int $templateId): bool

@@ -375,7 +375,22 @@ final class CalendarController
             if ($this->isJsonRequest()) $this->respondJson(['ok' => false, 'message' => (string) (reset($validation['errors']) ?: '계획 블록을 추가하지 못했습니다. 시간 충돌을 확인해 주세요.')], 422);
             $this->redirectWithErrors($this->calendarPath($validation['data']['date'] ?? null, 'plan'), $validation['errors'] ?: ['general' => '계획 블록을 추가하지 못했습니다. 시간 충돌을 확인해 주세요.']);
         }
-        if ($this->isJsonRequest()) $this->respondJson(['ok' => true, 'blockId' => $blockId]);
+        if ($this->isJsonRequest()) {
+            $response = ['ok' => true, 'blockId' => $blockId];
+            $userId = $this->userId();
+            $block = $this->calendarService->getPlanReminder($userId, $blockId);
+            if ($block !== null && (int) $block['reminder_enabled'] === 1) {
+                $settings = $this->notificationService->settings($userId);
+                $calendar = $this->calendarService->getDayViewData($userId, $block['calendar_date'], $settings);
+                $response['reminder'] = [
+                    'enabled' => true,
+                    'minutesBefore' => (int) $block['reminder_minutes_before'],
+                    'timing' => $this->notificationService->planReminderTiming($block['calendar_date'], (int) $block['start_index'], $settings),
+                ];
+                $response['notificationSyncPayload'] = $this->notificationService->buildCalendarSyncPayload($userId, $calendar);
+            }
+            $this->respondJson($response);
+        }
         $_SESSION['flash_success'] = '계획에 배치했어요';
         $this->redirect($this->calendarPath($validation['data']['date'], $_POST['calendar_mode'] ?? 'plan'));
     }

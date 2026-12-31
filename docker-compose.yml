@@ -6,6 +6,7 @@ services:
       - "8080:80"
     volumes:
       - ./:/var/www/html
+      - ./pick:/var/www/html/public/pick
     environment:
       DB_CONNECTION: ${DB_CONNECTION}
       DB_HOST: ${DB_HOST}

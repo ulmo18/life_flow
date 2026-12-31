@@ -4,6 +4,8 @@
 
 The bottom `루틴` tab opens `/manage/routines`. The selected month shows all intersecting routines with in-progress routines first. State corrections are made directly on the monthly cards. Past changes require confirmation, today's changes save directly, and future states are read-only. Routine management and To-do share the same edit sheet. Dates and times use the common picker sheets. Changing the default time applies to newly created occurrences and future occurrences without a Plan block.
 
+월별 카드의 ‘루틴 관리’는 이름과 같은 줄 오른쪽에 둔다. 연결 목표는 다음 줄에 표시한다. 카드 상하 여백과 항목 간격은 8px이며, 관리 버튼은 공통 44px 터치 높이를 사용한다.
+
 Create a daily routine from the To-do add sheet. A 1–30 day routine materializes eligible dates immediately. A longer period (maximum 365 days) or an indefinite routine materializes only today's occurrence when To-do, Calendar or Routine Collection is viewed. Viewing an old date does not fill missing occurrences. A confirmed past change on or after the routine's transition date creates that date only. Optional routine times use the existing Plan grid and a conflicting placement leaves the occurrence untimed.
 
 The routine/date pair uniquely identifies a dated To-do. Today’s To-do can save pending, completed or cancelled. On those changes and on collection corrections, the To-do and the existing routine log are updated together. Historical logs and published snapshots are retained. The To-do shows its round and cumulative completed days. At 60 completed days it shows `습관`.

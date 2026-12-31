@@ -22,8 +22,8 @@ $disclosure = $config['disclosure_text'];
   <article class="wrap article">
     <header class="article-head">
       <nav class="breadcrumb" aria-label="현재 위치">
-        <a href="/">홈</a><span aria-hidden="true">/</span>
-        <a href="/category/<?= pick_h(rawurlencode($post['category'])) ?>"><?= pick_h($category['name']) ?></a><span aria-hidden="true">/</span>
+        <a href="/pick/">홈</a><span aria-hidden="true">/</span>
+        <a href="/pick/category/<?= pick_h(rawurlencode($post['category'])) ?>"><?= pick_h($category['name']) ?></a><span aria-hidden="true">/</span>
         <span class="crumb-current" aria-current="page"><?= pick_h(pick_substr($post['title'], 0, 28)) ?><?= pick_strlen($post['title']) > 28 ? '…' : '' ?></span>
       </nav>
 

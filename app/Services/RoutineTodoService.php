@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\CalendarRepository;
 use App\Models\RoutineRepository;
 use App\Models\RoutineTodoRepository;
+use App\Models\TodoSheetRepository;
 use DateTimeImmutable;
 
 final class RoutineTodoService
@@ -22,7 +23,7 @@ final class RoutineTodoService
         $this->calendar = new CalendarRepository();
     }
 
-    public function create(int $userId, array $data, string $endInput): bool
+    public function create(int $userId, array $data, string $endInput, ?int &$firstItemId = null): bool
     {
         if (!$this->todos->available() || mb_strlen($data['title']) > 60) return false;
         $today = date('Y-m-d');
@@ -33,12 +34,20 @@ final class RoutineTodoService
         $duration = $indefinite ? 365 : (int) $start->diff($end)->days + 1;
         if ($duration > 365 || (!$indefinite && $endInput < $today)) return false;
 
-        return $this->todos->transaction(function () use ($userId, $data, $today, $start, $indefinite, $duration, $end): bool {
+        return $this->todos->transaction(function () use ($userId, $data, $today, $start, $indefinite, $duration, $end, &$firstItemId): bool {
             $this->todos->lockOwner($userId);
             $routineId = $this->routines->create($userId, $data['goalId'], $data['title'],
                 $start->format('Y-m-d'), $duration, false, null);
             if ($routineId === null) return false;
             $this->todos->register($routineId, $today, $indefinite, $data['importance'], $data['routineRange'] ?? null);
+            if (isset($data['existingItemId'])) {
+                $itemId = (int) $data['existingItemId'];
+                $this->todos->link($routineId, $data['date'], $itemId);
+                if ($data['date'] === $today && in_array($data['existingStatus'], ['completed', 'cancelled'], true)) {
+                    $this->routines->setLogState($userId, $routineId, $today, $data['existingStatus']);
+                }
+                (new TodoSheetRepository())->removeSnapshotsForRoutine($itemId);
+            }
             $routine = $this->todos->template($userId, $routineId);
             if (!$indefinite && $duration <= 30) {
                 for ($day = max($start, new DateTimeImmutable($today)); $day <= $end; $day = $day->modify('+1 day')) {
@@ -46,6 +55,12 @@ final class RoutineTodoService
                 }
             } elseif ($start->format('Y-m-d') <= $today && $this->ensureOccurrence($userId, $routine, $today) === null) {
                 return false;
+            }
+            if (array_key_exists('placementReminder', $data) && $start->format('Y-m-d') >= $today) {
+                $firstItemId = $this->ensureOccurrence($userId, $routine, $data['date']);
+                if ($firstItemId === null) return false;
+                if ($data['placementReminder'] !== null) (new TodoSheetRepository())->saveReminder($firstItemId, $data['placementReminder']);
+                (new \App\Models\LocationRepository())->applyChange($userId, 'todo', $firstItemId, $data['locationChange'] ?? []);
             }
             return true;
         }) === true;

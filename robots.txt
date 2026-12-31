@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /pick/
+Disallow: /
+
+Sitemap: https://ulmo.kr/pick/sitemap.xml

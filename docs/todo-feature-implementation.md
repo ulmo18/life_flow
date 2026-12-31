@@ -1,19 +1,34 @@
 # To-do Feature Implementation
 
+## 공통 추가·수정 시트와 자주 하는 일
+
+- 이름, 날짜 칩 네 개, 중요도, 루틴 여부를 기본 영역에 둔다. 목표·알림·위치는 기본 접힘인 ‘더 보기’에서 아이콘이 있는 개별 행으로 편집한다. 접어도 입력값은 유지한다. 계획 시간은 일정 화면에서 잡는다.
+- 날짜 그룹의 바깥 테두리는 제거한다. 개별 날짜 버튼은 공통 선택 스타일을 사용하고 중요도 버튼과 모서리 반경을 12px로 맞춘다.
+- 날짜와 중요도의 설명은 각 라벨 오른쪽에 12px로 표시한다. ‘더 보기’ 제목 행은 테두리 없이 표시하고, 시간 배치 안내는 제목 13px과 설명 11px을 사용한다.
+- 추가 시트의 ‘저장’은 할 일을 저장하고 해당 날짜의 할 일 목록으로 돌아온다. ‘저장하고 일정에 배치’는 선택한 날짜의 일정 배치 모드에서 새 할 일을 선택한다. ‘언젠가’는 날짜 없이 저장하며 배치 버튼을 비활성화한다. 알림은 기본값을 저장하고 계획 블록이 생성될 때 배치 시간에 연결한다. 이미 배치한 계획의 알림은 계획별 편집기를 사용한다.
+- 수정 시트의 상태와 연결 기록은 기존 상태 저장과 기록 시트를 사용한다. 연결 기록에는 실제 일정 수와 첫 기록의 시간·소요 시간을 표시한다. 날짜를 변경하면 기존 계획은 원래 날짜에 보존된다. 루틴 전환은 기존 할 일 ID를 선택한 날짜의 루틴 회차로 연결한다.
+- 선택일 목록의 오늘·미래 일반 할 일은 수정 시트에서 루틴으로 전환할 수 있다. 과거 항목은 읽기 전용이며, 날짜 없는 할 일은 날짜를 정한 뒤 루틴 스위치를 켤 수 있다.
+- 모바일 추가·수정 시트는 내용에 맞춰 높이가 정해진다. 화면보다 길어지면 헤더와 푸터를 고정하고 본문만 스크롤한다. 수정 가능한 일반 할 일은 하단의 ‘수정 완료’로 저장하고, 루틴 회차는 같은 위치의 ‘루틴 수정’에서 기존 루틴 편집기를 연다. 더 보기를 펼치면 목표·알림·위치를 각각 한 행으로 표시한다.
+- 두 번째 탭은 ‘자주 하는 일’이다. 별표는 누르는 시점에 수정 시트에 입력한 이름·중요도·목표·알림·위치를 템플릿에 복사한다. 같은 이름은 확인 후 덮어쓰고, 원본을 루틴으로 전환하면 해당 별표 저장본은 목록에서 제외된다. 사용 버튼은 보고 있는 날짜에 시간 미정 할 일을 등록한다. 직접 추가·수정 필드는 기존과 동일하다.
+- 수동 확인은 오늘·내일 외 날짜에서 추가 시트를 열고, 더 보기에 알림을 넣은 뒤 접었다 펼치는 순서로 한다. 저장 후 일정에서 새 할 일을 배치하고 계획 알림을 확인한다. 수정 시트에서 별표를 두 번 눌러 덮어쓰기를 검증한 뒤 자주 하는 일 탭에서 복사한다.
+
 ## 날짜별 할 일 목록과 추가 시트
 
-- 다가오는 것과 언젠가의 행을 누르면 상세 시트가 열린다. 날짜 소제목이나 시트의 ‘해당 날짜로 보기’는 날짜 목록으로 이동한다. 미래의 일반 할 일은 시트에서 내용을 편집할 수 있다.
-- 일반 할 일을 오늘로 옮기려면 행 오른쪽 손잡이를 오늘 영역에 끌어 놓거나 상세 시트의 ‘오늘로 이동’을 누른다. 미래 날짜를 지우면 언젠가로 이동한다. 이동 후 할 일은 시간 미정이며, 기존 계획과 실제 기록의 연결은 원래 날짜에 보존된다. 이동 자체에는 시간 충돌 확인이 없으며, 계획을 배치할 때 기존 규칙이 적용된다. 루틴 회차는 정해진 날짜를 유지한다.
-- 시간 미정 구간 위의 ‘시간 잡기’는 일정의 계획 배치 모드를 연다. 상태 버튼은 28px 기호와 44px 터치 영역을 사용한다.
+- 다가오는 것과 언젠가는 오늘 목록의 제목 크기·굵기와 행 안쪽 여백을 공유한다. 시간이 있는 행에만 왼쪽 시간 열을 표시한다. 행을 누르면 상세 시트가 열린다. 다가오는 것 목록에서는 상태 기호를 숨기고 상세 시트에서 상태를 확인한다. 날짜 소제목이나 시트의 ‘해당 날짜로 보기’는 날짜 목록으로 이동한다. 미래의 일반 할 일은 시트에서 내용을 편집할 수 있다.
+- 일반 할 일의 손잡이를 오늘·다가오는 것·언젠가에 놓아 날짜를 바꾼다. 다가오는 것의 날짜 그룹은 그 날짜로 바로 이동하고, 섹션 제목이나 빈 영역에 놓으면 날짜를 선택한다. 드래그 중에는 대상 배경과 ‘놓으면 오늘로’ 등 이동 안내를 표시한다. 상세 시트의 ‘오늘로 이동’과 날짜 선택도 사용할 수 있다.
+- 날짜 이동 후 할 일은 시간 미정이며 기존 계획과 실제 기록은 원래 날짜에 보존된다. 저장 후 항목 이름과 이동 결과가 토스트에 표시되며, 5초 안에 ‘되돌리기’를 누르면 원래 날짜와 계획 연결을 복구한다. 루틴 회차는 정해진 날짜를 유지한다.
+- 시간 미정 구분 행에는 상하 셀 여백을 두지 않는다. 오른쪽의 ‘시간 잡기’는 높이 36px의 텍스트 링크로 일정의 계획 배치 모드를 연다. 상태 버튼은 28px 기호와 44px 터치 영역을 사용한다.
+- 할 일 행은 시간 배치 여부와 관계없이 같은 상하 여백을 사용하고 제목과 루틴 회차 정보를 가깝게 배치한다. 시간 미정 항목의 시간 정하기와 상태 변경은 같은 28px 테두리 스타일을 사용하며, 셀 사이 여백 없이 44×44px 터치 영역을 유지한다.
+- 시간순·중요도순·루틴/일정순 정렬 버튼은 최소 높이 32px, 좌우 안쪽 여백 8px로 표시한다.
 - 수동으로 확인할 때는 미래에 계획이 있는 할 일을 만들고, 손잡이로 오늘에 드롭한 뒤 원래 날짜의 일정과 오늘의 시간 미정 목록을 확인한다. 다른 행은 상세 시트의 버튼으로 옮기고 날짜 지우기·지정을 확인한다.
 
 - 공통 날짜 선택기와 이전·다음 날짜 이동을 사용한다. 첫 목록은 선택한 날짜의 할 일을 가장 이른 계획 시간순으로 표시하며 시간 미정은 뒤에 둔다. 중요도순과 루틴/일정순도 선택할 수 있다. 여러 계획은 행에서 펼쳐 구간별 소요 시간과 60분 형광펜을 볼 수 있고 상태도 구간별로 변경할 수 있다. 저장 후 목록을 갱신하고 변경한 행을 펼친 상태로 복원한다. 할 일 상태와 실제 기록은 기존 상태 시트에서 확인한다.
-- `다가오는 것`은 선택일 이후 등록된 할 일을 날짜와 시작 시간순으로 묶는다. `언젠가`는 날짜 없는 할 일이며, 수정 시 날짜 지정 또는 삭제가 가능하다. 날짜가 정해진 뒤에는 해당 날짜의 목록과 일정에서 사용할 수 있다. 이월한 할 일의 시간 미정 행은 원래 날짜를 표시한다.
-- `할 일 추가`는 최근에 추가한 날짜 있는 할 일 최대 3개에서 이름·목표·위치를 가져올 수 있다. 현재 선택일, 내일, 날짜 선택, 나중에 중에서 고르고 계획 시간을 필요한 만큼 추가할 수 있다. 일반 할 일의 계획 알림은 추가한 모든 계획 구간에 적용된다. 루틴은 반복 기간과 회차별 공통 시간 설정을 사용하며 날짜가 필요하다.
-- 같은 날짜에 겹치는 계획은 할 일까지 포함해 함께 저장을 취소하고 시트에 입력을 유지한다. 날짜 없는 할 일은 기존 날짜 기반 DB 구조의 내부 전용 날짜로 저장하며 사용자 화면과 검색에는 `날짜 없음`으로 표시한다. MySQL과 SQLite의 테이블 구조는 동일하게 유지한다.
-- 수동 확인은 날짜 이동 → 내일 할 일에 계획 두 구간 저장 → 다가오는 것에서 해당 날짜로 이동 → 나중에 할 일 추가 → 언젠가 항목에서 날짜 정하기 순서로 한다. 겹치는 구간을 입력하면 오류가 나오고 작성한 이름과 구간이 시트에 남는지도 확인한다.
+- `다가오는 것`은 선택일 이후 등록된 할 일을 날짜와 시작 시간순으로 묶는다. `언젠가` 목록은 제목 옆에 날짜 없음 문구를 표시하지 않는다. 수정 시 날짜를 지정하거나 삭제할 수 있다. 날짜가 정해진 뒤에는 해당 날짜의 목록과 일정에서 사용할 수 있다. 이월한 할 일의 시간 미정 행은 원래 날짜를 표시한다.
+- `할 일 추가`는 현재 선택일을 기본으로 하며 오늘, 내일, 언젠가, 날짜 선택을 제공한다. 시간 배치는 일정 화면에서 한다. 루틴을 만들려면 시작 날짜가 필요하다.
+- 시간 충돌은 일정에서 계획을 배치할 때 확인한다. 날짜 없는 할 일은 기존 날짜 기반 DB 구조의 내부 전용 날짜로 저장하며 사용자 화면과 검색에는 `날짜 없음`으로 표시한다. MySQL과 SQLite의 테이블 구조는 동일하게 유지한다.
+- 수동 확인은 내일 할 일 추가 → 일정에서 같은 할 일을 두 구간에 배치 → 다가오는 것에서 해당 날짜로 이동 → 언젠가 할 일 추가 후 날짜 지정 순서로 한다.
 
-Create daily routines with `루틴으로 만들기` in the To-do add sheet. Selecting a routine name opens the shared routine editor and saving returns to the selected To-do date. Routine dates and times use the shared sheets. The routine rows show their round, total when applicable, and cumulative completion. Today’s routine state choices are pending, completed and cancelled. Past corrections are made with confirmation in Routine Collection. Importance order compares importance, status, then kind. Routine/schedule order compares kind (routine first), status, then importance. See `routine-feature-implementation.md`.
+Create daily routines with `루틴으로 만들기` in the To-do add sheet, or convert an existing To-do from its edit sheet. Selecting an existing routine opens the To-do sheet, where `루틴 설정` opens the shared routine editor and saving returns to the selected To-do date. The routine rows show their round, total when applicable, and cumulative completion. Today’s routine state choices are pending, completed and cancelled. Past corrections are made with confirmation in Routine Collection. Importance order compares importance, status, then kind. Routine/schedule order compares kind (routine first), status, then importance. See `routine-feature-implementation.md`.
 
 ## Timed placement reminders
 
@@ -35,7 +50,7 @@ The shared editor is initially collapsed. Expansion shows global states and a Se
 
 `GET /todo` is the current-day execution list. It reads `daily_plan_items` for Today in the user's configured IANA time zone and does not create a parallel To-do table.
 
-The page opens on `할 일`, followed by `반복 할 일`. The To-do table shows each item's importance, editable name and state symbol, without plan or Actual counts. The 44px state button opens one bottom sheet containing both state choices and the selected item's plan/Actual tree; closing returns focus to that button. Plans and Actuals show clock ranges and minutes; each Actual line shows a clock icon and its own duration minus its plan's duration, negative in red, positive in green and zero in the normal muted color. The accessible label describes the comparison. Untimed Actuals have no difference. With no plan or no linked Actual, the sheet displays `배치된 계획이 없어요` or `실제 기록 없음`. Item-only Actual links whose exact plan cannot be determined appear separately as `계획 연결 미지정`. Deleted or unavailable sources retain accessible records in the sheet, but their state choices are disabled.
+The page opens on `할 일`, followed by `자주 하는 일`. The To-do table shows each item's importance, editable name and state symbol, without plan or Actual counts. The 44px state button opens one bottom sheet containing both state choices and the selected item's plan/Actual tree; closing returns focus to that button. Plans and Actuals show clock ranges and minutes; each Actual line shows a clock icon and its own duration minus its plan's duration, negative in red, positive in green and zero in the normal muted color. The accessible label describes the comparison. Untimed Actuals have no difference. With no plan or no linked Actual, the sheet displays `배치된 계획이 없어요` or `실제 기록 없음`. Item-only Actual links whose exact plan cannot be determined appear separately as `계획 연결 미지정`. Deleted or unavailable sources retain accessible records in the sheet, but their state choices are disabled.
 
 To-dos and recurring templates with a linked Goal show a flag immediately after the name, including read-only and disabled-template rows. Long names truncate while keeping the flag visible; screen readers announce the Goal link.
 
@@ -45,7 +60,7 @@ A To-do receives a highlighter when one linked Plan spans at least six 10-minute
 
 The tabs switch without navigation or a page reload and support arrow-key navigation. The To-do tab defaults to importance order A, B, C, D and can switch without a reload to routine/schedule order. Within the requested priority hierarchy, the status order is 미정, 진행 중, 완료, 취소, 연기, 위임. Equal values retain their initial order. A successful status change reapplies the selected order; a failed save leaves it unchanged. The recurring tab count includes only enabled templates; the unused group has its own count.
 
-The `반복 할 일` tab shows the current user's non-deleted reusable templates in vertically stacked `사용` and `미사용` groups. The `미사용` group is initially collapsed and can be opened or closed. Disabled names are struck through, and their editor can switch them back on; enabled items can similarly be switched off. Disabled templates cannot be added to the day's To-dos and are omitted from Calendar placement, without changing existing copies. On today, `사용하기` copies title, importance and eligible Goal into a new, time-unspecified To-do; the action is disabled on other dates. The server verifies ownership and enabled status. The recurring tab's `반복 할 일 추가` button creates a reusable template with title, importance and optional Goal, using the existing hidden default duration. Creation is available on any viewed date, preserves that date and returns to the recurring tab. A failed save leaves the sheet open with an error.
+The `자주 하는 일` tab shows the current user's reusable templates in vertically stacked `사용` and `미사용` groups. The `미사용` group is initially collapsed. Disabled names are struck through, and their editor can switch them back on. Disabled templates are omitted from Calendar placement and cannot be added as To-dos. The use button copies the template into a new, time-unspecified To-do for the viewed date. The server verifies ownership and enabled status. `자주 하는 일 추가` creates a reusable template with title, importance and optional Goal, using the existing hidden default duration. Creation preserves the viewed date and returns to the same tab. A failed save leaves the sheet open with an error.
 
 Placing a recurring template directly in Calendar also creates a dated To-do and links the placed block to it. Calendar shows that To-do in place of the template for the selected date. Existing template-only historical blocks are not automatically converted.
 
@@ -57,7 +72,7 @@ Selecting a recurring To-do name opens the existing recurring editor with its na
 
 The shared recurring sheet hides the usage-state and delete actions when creating a new template; both actions appear only while editing an existing template.
 
-`할 일 추가` is an inline action below the agenda. Its bottom sheet supports the chosen date, multiple optional Plan ranges, and a single optional reminder applied to those ranges. Dated items retain the existing today-only source editor. Undated items may be edited or moved to a selected date.
+`할 일 추가` is fixed above the bottom navigation and uses the same width and position as `자주 하는 일 추가`. The active tab determines which button is shown. Its sheet saves a dated or undated task, with an optional reminder preference for subsequent placement.
 
 ## Completion
 
@@ -81,7 +96,7 @@ To-do creation, editing, recurring creation/editing, status and time sheets keep
 The shared To-do/Calendar importance controls use 44px radio targets and visible keyboard focus in both themes. Time inputs share equal shrinkable columns and common label typography; sheet height uses the dynamic viewport with a legacy `vh` fallback. Selection and persistence behavior are unchanged.
 
 - `GET /todo`: render the selected date's list, defaulting to today.
-- `POST /todo` creates a dated or undated To-do and any optional, non-overlapping dated Plans.
+- `POST /todo` creates a dated or undated To-do. The common sheet creates it without a time range.
 - `POST /todo/update`: edit the title, importance and Goal of one owned item for the current date without altering its time or links.
 - `POST /todo/delete` removes today's owned To-do and its Plans, with CSRF protection.
 - `POST /todo/recurring`: create a reusable template using the shared Plan validation and storage, with CSRF protection.
@@ -95,7 +110,7 @@ Timed and time-unspecified intentions share `daily_plan_items`. `todo_status` st
 
 - Place two Plans and set the first to completed. Check `· 1/2` and confirm no Actual has been created. Complete from Dashboard, undo, and complete again. Check that existing Actual IDs are reused. Delete the source and verify both Plans disappear and their Actuals remain.
 
-- Confirm `할 일` is selected on entry and `반복 할 일` opens by touch and arrow keys without a reload. Use a recurring item on today and confirm it appears in the To-do list.
+- Confirm `할 일` is selected on entry and `자주 하는 일` opens by touch and arrow keys without a reload. Use a frequent item on a different date and confirm it appears in that day's To-do list.
 - Check that each tab shows only its corresponding add button. Create a recurring item, verify it appears in that tab and the selected date remains unchanged, and simulate a failed save. On another date confirm the recurring add button remains available while `사용하기` remains disabled.
 
 - Enable and disable Plan block templates in Plan management, then open today's recurring To-do tab: the tab count includes only enabled templates, and disabled templates appear in the collapsed unused group. Add an enabled template and confirm one independent unfinished, time-unspecified To-do is created with the template's title and importance. Disable or edit the template and confirm the created To-do remains unchanged. Other dates cannot add templates.

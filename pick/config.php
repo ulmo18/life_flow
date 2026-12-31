@@ -11,17 +11,21 @@ if (!defined('PICK_APP')) {
     exit('Forbidden');
 }
 
+$host = isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : '';
+$isLocal = in_array($host, ['localhost:8080', '127.0.0.1:8080'], true);
+$baseUrl = $isLocal ? 'http://'.$host.'/pick' : 'https://ulmo.kr/pick';
+
 return array(
 
     // ── 사이트 기본 정보 ────────────────────────────────────
     'site_name'        => '울모픽',
     'site_tagline'     => '생활·가전 비교 노트',
     'site_description' => '실제 상품평과 직접 겪은 불편을 바탕으로 생활용품·가전을 비교하고, 사기 전에 확인할 기준을 정리합니다.',
-    'base_url'         => 'https://ulmo.kr/pick',     // 끝에 슬래시를 넣지 마세요. (로컬 테스트 땐 임시로 바꿔도 됨)
+    'base_url'         => $baseUrl,     // 끝에 슬래시를 넣지 마세요. (로컬 테스트 땐 임시로 바꿔도 됨)
     'language'         => 'ko',
     'timezone'         => 'Asia/Seoul',
     'author'           => '우리모',
-    'author_url'       => 'https://ulmo.kr/pick/about',
+    'author_url'       => $baseUrl.'/about',
     'contact_email'    => '',                          // 비워 두면 화면에 문의 이메일이 표시되지 않습니다.
     'default_og_image' => 'assets/og-default.png',     // 사이트 대표 OG 이미지 (1200×630 PNG)
     'copyright_year'   => '2026',

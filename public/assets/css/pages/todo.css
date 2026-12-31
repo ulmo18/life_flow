@@ -4,7 +4,13 @@
 .todo-agenda-context .daily-date-arrow { color: var(--color-text-muted); }
 .todo-agenda-time-col { width: 66px; }
 .todo-agenda-status-col { width: 54px; }
-.todo-agenda-place { display: grid; place-items: center; width: 44px; min-height: 44px; margin-inline: auto; color: var(--color-text-muted); }
+.todo-agenda-item-content { display: flex; align-items: center; }
+.todo-agenda-item-content > .todo-item-copy { flex: 1; }
+.todo-agenda-place { display: grid; place-items: center; flex: 0 0 44px; min-height: 44px; color: var(--color-text); }
+.todo-agenda-place:is(:hover, :active) > span { background: var(--color-surface-soft); }
+.todo-table .todo-item > td { padding-block: 4px; }
+.todo-item .todo-item-copy { gap: 0; }
+.todo-item .todo-title-button { min-height: 32px; }
 .todo-agenda-place .lf-icon { width: 16px; height: 16px; }
 .todo-agenda-time { color: var(--color-text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .todo-agenda-meta { overflow-wrap: anywhere; }
@@ -18,25 +24,32 @@
 .todo-agenda-plans .todo-tree-plan-status { order: 2; }
 .todo-agenda-plans .todo-tree-plan-status .input { min-width: 44px; padding-inline: 6px; }
 .todo-agenda-plan-minutes { margin-inline-start: auto; white-space: nowrap; }
-.todo-agenda-symbol { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 14px; font-weight: 800; }
 .todo-item:is([data-item-state="completed"], [data-item-state="cancelled"]) .todo-title-text { color: var(--color-text-muted); text-decoration: line-through; }
-.todo-agenda-section { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
-.todo-agenda-section h2, .todo-agenda-section h3 { margin: 0; font-size: var(--font-size-sm); }
+.todo-agenda-section { display: grid; gap: var(--space-1); margin-top: var(--space-2); }
+.todo-agenda-section h3 { margin: 0; padding-inline: var(--space-1); font-size: 12px; }
 .todo-agenda-section h2 small, .todo-group-heading h2 small, .todo-agenda-section h3 { color: var(--color-text-muted); }
 .todo-agenda-list { padding: 0; margin: 0; list-style: none; }
 .todo-agenda-list li + li { border-top: 1px solid var(--border); }
 .todo-agenda-row { display: flex; align-items: stretch; }
-.todo-agenda-row-open { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: 48px; padding: 8px 12px; border: 0; background: none; color: inherit; text-align: start; font: inherit; overflow-wrap: anywhere; }
+.todo-title-button.todo-agenda-row-open { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; min-height: 44px; padding: var(--space-1) var(--space-2); text-align: start; }
+.todo-title-button.todo-agenda-row-open.has-time { grid-template-columns: 66px minmax(0, 1fr); }
+.todo-agenda-row-open .todo-item-copy { gap: 0; }
+.todo-agenda-row-open .todo-agenda-time, .todo-agenda-row-open small { font-weight: 400; }
+.todo-agenda-row-open small { white-space: normal; overflow-wrap: anywhere; }
 .todo-agenda-grip { flex: 0 0 44px; min-height: 44px; border: 0; border-inline-start: 1px solid var(--border); background: transparent; color: var(--color-text-muted); font: inherit; font-size: 20px; touch-action: none; cursor: grab; user-select: none; }
 .todo-agenda-grip.is-dragging { cursor: grabbing; background: var(--color-surface-soft); }
-[data-todo-today-drop].is-todo-drop-target { outline: 2px solid var(--color-primary); outline-offset: 2px; background: var(--color-surface-soft); }
+.todo-table-grip { border-inline-start: 0; padding: 0; }
+.todo-agenda-drop-empty { margin: 0; padding: var(--space-2); color: var(--color-text-muted); font-size: 12px; }
+.is-todo-agenda-dragging [data-todo-drop] { background: color-mix(in srgb, var(--color-primary) 4%, var(--color-surface)); border-radius: var(--radius-sm); }
+[data-todo-drop].is-todo-drop-target { outline: 2px solid var(--color-primary); outline-offset: -2px; background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface)); }
+.todo-drop-feedback:not([hidden]) { position: fixed; z-index: 860; bottom: calc(150px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-md); pointer-events: none; white-space: nowrap; }
 .todo-today-shortcut { justify-self: start; }
-.todo-agenda-sheet-actions, .todo-untimed-heading { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.todo-agenda-sheet-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .todo-agenda-sheet-actions[hidden], .todo-agenda-sheet-actions [hidden] { display: none; }
-.todo-untimed-heading { justify-content: space-between; }
-.todo-untimed-heading .btn, .todo-agenda-sheet-actions .btn { min-height: 44px; }
-.todo-agenda-list small { display: block; color: var(--color-text-muted); }
-.todo-agenda-add { width: 100%; border: 1px dashed var(--border); margin-top: var(--space-2); }
+.todo-agenda-sheet-actions .btn { min-height: 44px; }
+.todo-table [data-todo-untimed-heading] > td { padding-block: 0; }
+.todo-untimed-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--font-size-sm); }
+.todo-untimed-heading a { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding-inline: var(--space-2); color: var(--color-text-muted); text-decoration: underline; text-underline-offset: 2px; }
 .todo-agenda-form fieldset { min-inline-size: 0; margin: 0; border: 0; padding: 0; }
 .todo-agenda-form legend { font-size: var(--font-size-sm); margin-bottom: var(--space-2); }
 .todo-agenda-chips { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -62,16 +75,19 @@
 .todo-plan-row .todo-item-copy { flex: 1; }
 .todo-plan-row > label { flex: none; }
 .todo-group-heading { display: flex; align-items: center; justify-content: space-between; padding: 0 4px; }
-.todo-group-heading h2 { margin: 0; font-size: 16px; }
+.todo-group-heading h2, .todo-agenda-section h2 { margin: 0; font-size: var(--font-size-base); }
+.todo-agenda-section h2 { padding-inline: var(--space-1); }
 .todo-group-heading span { color: var(--color-text-muted); font-size: 12px; font-weight: 900; }
 .todo-sort { display:flex; justify-content:flex-end; gap:4px; }
-.todo-sort button { min-height:44px; padding:0 10px; border:1px solid var(--border); border-radius:999px; background:var(--color-surface); color:var(--color-text-muted); font:inherit; font-size:12px; cursor:pointer; }
+.todo-sort button { min-height:32px; padding:0 var(--space-2); border:1px solid var(--border); border-radius:999px; background:var(--color-surface); color:var(--color-text-muted); font:inherit; font-size:12px; cursor:pointer; }
 .todo-sort button[aria-pressed='true'] { border-color:var(--color-primary); color:var(--color-primary-text); font-weight:700; }
-.todo-sort button:focus-visible { outline:3px solid var(--color-focus); outline-offset:2px; }
+.todo-sort button:focus-visible { outline:2px solid var(--color-focus); outline-offset:1px; }
 .todo-table-wrap { overflow: visible; }
 .todo-table { table-layout: fixed; }
 .todo-table th { padding: 6px 8px; border-bottom: 1px solid var(--border); color: var(--color-text-muted); font-size: 12px; text-align: left; }
 .todo-table .todo-status-cell { width: 54px; padding-right: 2px; padding-left: 2px; text-align: center; }
+.todo-table .todo-item > td:has(.todo-agenda-place) { padding-inline-end: 0; }
+.todo-table .todo-item:has(.todo-agenda-place) > .todo-status-cell { padding-inline-start: 0; text-align: start; }
 .todo-plan-progress { display:block; color:var(--color-text-muted); font-variant-numeric:tabular-nums; }
 .todo-tree-plan-status { margin-inline-start:auto; }
 .todo-tree-plan-status .input { min-height:44px; }
@@ -125,9 +141,10 @@
 .todo-item-meta[hidden] { display: none; }
 .todo-block-status-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--color-text-muted); font-size: 12px; }
 .todo-block-status { display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: var(--color-text); font: inherit; cursor: pointer; }
-.todo-block-status > span { display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 14px; font-weight: 800; }
+.todo-block-status > span, .todo-agenda-place > span { display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.todo-block-status > span { font-size: 14px; font-weight: 800; }
 .todo-block-status:disabled { cursor: default; opacity: .6; }
-.todo-block-status:focus-visible, .todo-status-options button:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.todo-block-status:focus-visible, .todo-agenda-place:focus-visible, .todo-status-options button:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 .todo-status-block-title { margin: var(--space-3) 0; color: var(--color-text-muted); font-size: 13px; overflow-wrap: anywhere; }
 .todo-status-options { margin:0; }
 .todo-carryovers { margin-bottom:var(--space-4); }
@@ -181,3 +198,62 @@
 .todo-status-followup[hidden], [data-status-save-actions][hidden] { display:none; }
 .todo-status-followup .form-hint { margin:0; font-size:12px; color:var(--color-text-muted); }
 .todo-place-link { flex:none; font-size:12px; }
+.todo-layer:has(.todo-shared-sheet) { bottom: var(--todo-viewport-bottom, 0px); }
+[data-todo-status-layer] { z-index: 1101; }
+.daily-floating-action.todo-floating-add { width: min(calc(100% - 32px), 680px); min-height: 44px; }
+.todo-shared-sheet { display: flex; flex-direction: column; max-height: min(94dvh, var(--todo-viewport-height, 94dvh)); overflow: hidden; }
+.todo-sheet-handle { flex: none; width: 36px; height: 4px; border-radius: var(--radius-sm); background: var(--border); margin: 0 auto var(--space-2); }
+.todo-shared-sheet .ui-form-sheet-header { flex: none; justify-content: flex-start; gap: var(--space-2); }
+.todo-shared-sheet .ui-form-sheet-header > strong { font-size: var(--font-size-lg, 18px); }
+.todo-shared-sheet .ui-form-sheet-header .ui-close-button { margin-inline-start: auto; flex: none; }
+.todo-favorite { margin-inline-start: auto; min-height: 44px; }
+.todo-favorite > span { margin-inline-end: var(--space-1); font-size: var(--font-size-lg); color: var(--color-text-muted); }
+.todo-favorite + .ui-close-button { margin-inline-start: 0 !important; }
+.todo-shared-form { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.todo-shared-body { display: grid; align-content: start; gap: var(--space-2); overflow: auto; min-height: 0; padding: 3px 3px var(--space-2); }
+.todo-shared-footer { display: grid; flex: none; gap: 4px; margin-top: 0; padding-block: var(--space-1) max(4px, env(safe-area-inset-bottom)); border-top: 0; background: var(--color-surface); box-shadow: none; backdrop-filter: none; }
+.todo-shared-footer:not(:has(button:not([hidden]))) { display: none; }
+.todo-shared-footer button { width: 100%; min-height: 44px; }
+.todo-shared-footer .btn-primary { min-height: 48px; border-radius: var(--radius-lg); }
+.todo-create-footer { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--space-2); }
+.todo-create-footer .btn { min-height: 48px; border-radius: var(--radius-lg); padding-inline: var(--space-2); }
+.todo-shared-footer [data-todo-delete] { color: var(--color-danger-text); }
+.todo-shared-form [hidden], .todo-shared-sheet [hidden] { display: none; }
+.todo-sheet-name { min-height: 48px; font-size: var(--font-size-lg); font-weight: 700; background: var(--color-surface-soft); border-radius: var(--radius-lg); }
+.todo-sheet-name::placeholder { color: var(--color-text-muted); }
+.todo-shared-body .todo-agenda-choice { position: relative; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.todo-agenda-choice legend, .todo-sheet-priority legend { width: 100%; margin-bottom: var(--space-2); padding: 0; font-size: var(--font-size-sm); font-weight: 600; }
+.todo-agenda-choice .todo-sheet-legend, .todo-sheet-priority .todo-sheet-legend { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); min-height: 0; border: 0; border-radius: 0; background: none; font-weight: inherit; }
+.todo-sheet-legend small { color: var(--color-text-muted); font-size: 12px; font-weight: 400; text-align: end; }
+.todo-sheet-date { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
+.todo-sheet-choices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.todo-sheet-choices button { min-height: 44px; padding-inline: 2px; border-radius: var(--radius-md); white-space: nowrap; font-size: var(--font-size-sm); }
+.todo-sheet-priority [value="A"] + span, .todo-sheet-priority [value="C"] + span { color: var(--color-primary-text); }
+.todo-sheet-priority [value="A"] + span, .todo-sheet-priority [value="B"] + span { font-weight: 800; }
+.todo-sheet-priority [value="C"] + span, .todo-sheet-priority [value="D"] + span { font-weight: 500; }
+.todo-sheet-priority input:checked + span { border-color: var(--color-text-muted); background: var(--color-surface-soft); box-shadow: inset 0 0 0 1px var(--color-text-muted); }
+.todo-sheet-toggle, .todo-sheet-time-hint { padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--color-surface-soft); }
+.todo-sheet-more-body > .todo-agenda-inline, .todo-sheet-more-body > .location-fields, .todo-sheet-records { min-height: 44px; padding-inline: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.todo-sheet-more > summary { display: flex; align-items: center; min-height: 44px; padding-inline: var(--space-3); font-weight: 700; cursor: pointer; }
+.todo-sheet-more-body { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
+.todo-sheet-more-body .todo-agenda-inline select { min-height: 44px; border: 0; background-color: transparent; }
+.todo-sheet-more-body .location-fields > summary { min-height: 44px; }
+.todo-sheet-field-label { display: flex; align-items: center; gap: var(--space-2); color: var(--color-text); font-size: var(--font-size-sm); font-weight: 700; }
+.todo-sheet-field-icon { display: grid; place-items: center; flex: 0 0 26px; height: 26px; border-radius: var(--radius-sm); background: var(--color-surface-soft); color: var(--color-text-muted); }
+.todo-sheet-field-label .lf-icon, .todo-sheet-records > .lf-icon { width: 16px; height: 16px; flex-shrink: 0; }
+.todo-sheet-more[open] + .todo-sheet-time-hint { display: none; }
+.todo-sheet-toggle, .todo-sheet-time-hint { display: flex; gap: var(--space-2); align-items: center; justify-content: space-between; min-height: 44px; margin: 0; }
+.todo-sheet-time-hint { justify-content: flex-start; font-size: 13px; }
+.todo-sheet-time-hint small { font-size: 11px; }
+.todo-sheet-records { width: 100%; justify-content: space-between; min-height: 44px; }
+.todo-sheet-record-section { display: grid; gap: var(--space-1); }
+.todo-sheet-record-heading { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); color: var(--color-text-muted); font-size: var(--font-size-sm); }
+.todo-sheet-record-heading small { text-align: end; }
+.todo-sheet-records .todo-sheet-field-label { min-width: 0; text-align: start; }
+.todo-sheet-records [data-todo-record-summary] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.todo-sheet-toggle small, .todo-sheet-time-hint small { display: block; color: var(--color-text-muted); }
+.todo-sheet-toggle input { appearance: none; position: relative; flex: 0 0 44px; height: 44px; border: 0; margin: 0; background: transparent; cursor: pointer; }
+.todo-sheet-toggle input::before { content: ''; position: absolute; inset: 12px 3px; background: var(--border); border-radius: 999px; }
+.todo-sheet-toggle input::after { content: ''; position: absolute; inset: 14px 23px 14px 5px; background: var(--color-surface); border-radius: 50%; }
+.todo-sheet-toggle input:checked::before { background: var(--color-primary); }
+.todo-sheet-toggle input:checked::after { inset-inline: 23px 5px; }
